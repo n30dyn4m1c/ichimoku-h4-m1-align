@@ -1,4 +1,52 @@
 //+------------------------------------------------------------------+
+//| 2026-12-01: §75 HTF KEY-LEVEL TP merged in (user instruction),   |
+//| promoted from experiments/experimental-htf-keylevel-tp-vps-ea.mq5.|
+//| Key-level TP, late-candle hold, H4+D1 hold, re-entry lock and the |
+//| first-touch reversal (half lots) — see EXPERIMENTAL-NOTES §75.     |
+//| Simulator results only; NOT compiled or run in the MT5 tester.    |
+//| Magic stays 20260860. Pre-merge build: archives/*-archived20261201.  |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| HTF KEY-LEVEL TP (notes §75) — merged into this build 2026-12-01  |
+//| Originally a copy of the VPS build (the pre-merge file is archived)|
+//| with five additions, each behind an input:                        |
+//|  1. KEY-LEVEL TP: every trend trade takes profit at the nearest   |
+//|     tenkan, kijun, Span A or Span B of H4, D1, W1 or MN1 above    |
+//|     its tier (InpKLMinTF; M30/H1 lines are not targets — price    |
+//|     ran through them 85-92% of the time; the H4 tier uses D1+),   |
+//|     at least InpKLFloorATR x ATR(tier) beyond the entry.          |
+//|     It is a broker TP, refreshed every closed M1 bar; a line that |
+//|     moves onto the price closes the trade at market. Lines are    |
+//|     read on each TF's last closed bar (shift 1), the spans being  |
+//|     the cloud drawn under that bar.                               |
+//|  2. LATE-CANDLE HOLD: a touch inside the last InpKLLateMin        |
+//|     minutes of the line's own TF bar (e.g. the final 10 minutes   |
+//|     of the H4 candle) does not take profit — the trade is held    |
+//|     and closed at market when that candle closes.                 |
+//|  3. H4+D1 HOLD: a key-level exit where an H4 line and a D1 (or    |
+//|     W1/MN1) line sit within InpKLConfTolATR x ATR(H4) of the exit |
+//|     blocks EVERY new trend entry until the next H4 bar opens —    |
+//|     even with M1, M5 and M15 aligned (overextension).             |
+//|  4. RE-ENTRY LOCK: after a key-level exit no tier re-enters the   |
+//|     same direction until a bar of the level's own TF closes       |
+//|     beyond the line (default), or the TP tier's chain breaks and  |
+//|     re-forms, or either (InpKLReentry).                           |
+//|  5. REVERSAL (on): an entry signal when price TOUCHES an H4, D1,  |
+//|     W1 or MN1 tenkan, kijun, Span A or Span B (the last closed M1 |
+//|     bar's range reaches that TF's line; InpRevTouchMode 2 uses the|
+//|     line's own candle instead) opens the opposite trade, one per  |
+//|     signalling tier, every reversal taking                        |
+//|     profit at the kijun of the LOWEST tier with one open, at      |
+//|     HALF the trend trade's lots (InpRevLotMult 0.5, never below   |
+//|     the broker minimum), stop beyond the line. Only a             |
+//|     line's FIRST touch is faded; a second touch is disregarded,   |
+//|     and a line once faded is never faded again until it moves to  |
+//|     a new level (InpRevNewLineATR x ATR of its TF). Kept in       |
+//|     terminal global variables, so a restart remembers it.         |
+//| Hold and lock live in memory only: a restart clears them.         |
+//| Everything else is the live build, byte for byte where possible.  |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| Ichimoku Bottom-Up Stack EA (H1 bias) — M1-STRICT CLOUD BIAS      |
 //| The MT5 desktop build since 2026-08-23, twin of the live VPS      |
 //| build (ichimoku-h4-m1-vps-ea.mq5). The same M1-strict cloud-bias  |
@@ -224,6 +272,41 @@ input ENUM_DAY_OF_WEEK  InpCheckDay          = FRIDAY;     // Day of the week to
 input bool              InpResetBaseline     = false;      // Set to true to reset the baseline to current equity
 input bool              InpSendPush          = true;       // Also push the equity reminder to the MT5 mobile app
 
+// §75 key-level TFs. A tier only ever uses lines of TFs ABOVE its own.
+enum ENUM_KL_TF { KLTF_M15 = 0, KLTF_M30 = 1, KLTF_H1 = 2, KLTF_H4 = 3, KLTF_D1 = 4, KLTF_W1 = 5, KLTF_MN1 = 6 };
+enum ENUM_KL_REENTRY { KLRE_NONE = 0, KLRE_REALIGN = 1, KLRE_BREACH = 2, KLRE_EITHER = 3 };
+// What counts as a touch of an H4/D1/W1/MN1 line for the reversal:
+//   REVT_PRICE   : price reaches the line now — the last closed M1 bar's range reaches it
+//   REVT_TF_BAR  : the line's own candle (the H4 candle for an H4 line) has reached it at any time since
+//                  it opened; a first touch is then the first candle to touch, and it ends when a whole
+//                  candle closes without touching (simulated: lost — it keeps firing after a breakout)
+enum ENUM_REV_TOUCH { REVT_PRICE = 1, REVT_TF_BAR = 2 };
+
+input group  "HTF Key-Level TP (notes §75)"
+input bool   InpKLTP            = true;     // TP at the nearest tenkan/kijun/Span A/Span B of a TF above the tier
+input ENUM_KL_TF InpKLMinTF     = KLTF_H4;  // Lowest TF whose lines count: H4, D1, W1, MN1 (user, 2026-11-27); a tier never uses its own TF or below
+input double InpKLFloorATR      = 1.0;      // A line must be at least this x ATR(tier) beyond the entry to be a target
+input int    InpKLLateMin       = 10;       // Touch in the last N minutes of the line's TF bar: hold, close at its close (0 = off)
+input bool   InpKLConfHold      = true;     // H4 + D1/W1/MN1 line at the exit: no new trend entries until the next H4 bar
+input double InpKLConfTolATR    = 0.25;     // ... lines within this x ATR(H4) of the exit price count as confluence
+input ENUM_KL_REENTRY InpKLReentry = KLRE_BREACH; // Same-direction re-entry after a key-level exit waits for: 0 none, 1 realign, 2 close beyond, 3 either
+input bool   InpKLBreachLevelTF = true;     // The close beyond is on the line's own TF (false = on the tier's TF)
+input double InpKLBreachBufATR  = 0.0;      // ... beyond the line by this x ATR of that TF
+input bool   InpKLLockAllTiers  = true;     // The lock covers every tier (false = the TP tier and smaller only)
+
+input group  "Reversal at a key level (notes §75)"
+input bool   InpRevEnabled      = true;     // Entry signal at a key line the last M1 bar TOUCHED opens the opposite trade instead
+input ENUM_REV_TOUCH InpRevTouchMode = REVT_PRICE; // 1 = price touches the line now, 2 = the line's own candle touched it
+input double InpRevTolATR       = 0.0;      // Widen the touching range by this x ATR(tier) (0 = a real touch)
+input double InpRevStopATR      = 1.0;      // Stop this x ATR(tier) beyond the line
+input double InpRevMinRR        = 0.0;      // Skip when (distance to the kijun) / (distance to the stop) is below this
+input double InpRevLotMult      = 0.5;      // x the trend trade's lots: half the trend risk (user, 2026-11-27)
+input int    InpRevMinTier      = 1;        // Lowest tier that may fade (0=M5 1=M15 2=M30 3=H1 4=H4)
+input int    InpRevMaxTier      = 3;        // Highest tier that may fade
+input bool   InpRevFirstTouch   = true;     // Fade only a line's FIRST touch; a second touch is disregarded
+input bool   InpRevOncePerLine  = true;     // A line that has been faded is never faded again (any later touch is ignored)
+input double InpRevNewLineATR   = 1.0;      // ... until its value moves this x ATR(its TF) from the faded value (a new line)
+
 //--- Constants and Global Variables ---
 #define MAX_SYMS 60
 #define LEVELS   5      // tradable levels: M5, M15, M30, H1, H4
@@ -259,6 +342,43 @@ bool     beMoved[MAX_SYMS][LEVELS];      // BE stop already moved to break even 
 bool              symBlockedUnknown[MAX_SYMS];
 ulong             unknownLoggedTickets[64];
 int               unknownLoggedCount   = 0;
+
+// §75 key levels: M15 .. MN1. A tier's own TF has index lvl-1 (M15 tier = 0), so the lines
+// above tier lvl start at index lvl.
+#define KLN 7
+#define KL_H4 3
+ENUM_TIMEFRAMES klTf[KLN]   = { PERIOD_M15, PERIOD_M30, PERIOD_H1, PERIOD_H4, PERIOD_D1, PERIOD_W1, PERIOD_MN1 };
+string          klName[KLN] = { "M15", "M30", "H1", "H4", "D1", "W1", "MN1" };
+int      klIch[MAX_SYMS][KLN];
+int      klAtr[MAX_SYMS][KLN];
+double   klFloor[MAX_SYMS][LEVELS];     // profit floor a target line must lie beyond (fixed at entry)
+double   tpLine[MAX_SYMS][LEVELS];      // the line the broker TP sits on
+int      tpLi[MAX_SYMS][LEVELS];        // ... and its TF index
+long     posId[MAX_SYMS][LEVELS];       // position identifier, to read a broker TP fill from history
+datetime pendBar[MAX_SYMS][LEVELS];     // late-candle hold: open time of the line-TF bar to wait out (0 = none)
+int      pendLi[MAX_SYMS][LEVELS];
+double   pendLine[MAX_SYMS][LEVELS];
+datetime holdUntil[MAX_SYMS];           // H4+D1 hold: no trend entries before this time
+int      lockDir[MAX_SYMS];             // re-entry lock: direction (0 = none)
+int      lockTier[MAX_SYMS];
+double   lockLine[MAX_SYMS];
+int      lockLi[MAX_SYMS];              // TF index the close beyond is read on
+datetime lockBar[MAX_SYMS];             // open time of that TF's bar holding the exit
+int      revState[MAX_SYMS][LEVELS];    // reversal trade per tier: 0 / 1 / -1
+// First-touch count per key line (TF i, line q). A touch is a closed M1 bar whose range reaches the
+// line; it ends once price is 0.5 x ATR(H4) away. A line whose value moves 0.5 x ATR(H4) from its
+// first-touch value counts as a new line. In memory only.
+int      tchN[MAX_SYMS][KLN][4];
+double   tchV[MAX_SYMS][KLN][4];
+bool     tchIn[MAX_SYMS][KLN][4];
+bool     revUsed[MAX_SYMS][KLN][4];     // InpRevOncePerLine: the line has been faded ...
+double   revUsedV[MAX_SYMS][KLN][4];    // ... at this value
+int      revFiredI[MAX_SYMS][LEVELS];   // lines faded in the current minute, marked used after the scan
+int      revFiredQ[MAX_SYMS][LEVELS];
+string   klLineName[4] = { "tenkan", "kijun", "SSA", "SSB" };
+datetime tchBar[MAX_SYMS][KLN][4];      // REVT_TF_BAR: the line-TF candle being watched
+bool     tchBarHit[MAX_SYMS][KLN][4];   // ... and whether it has touched the line
+
 
 int MAGIC = 20260860;   // desktop M1-strict build + robustness pack (VPS twin runs 20260858)
 
@@ -319,6 +439,25 @@ int OnInit()
       {
          atr[s][l] = iATR(syms[s], tfs[l + 1], InpATRPeriod);
          if(atr[s][l] == INVALID_HANDLE) return(INIT_FAILED);
+      }
+
+      // §75 key-level handles and memory
+      holdUntil[s] = 0; lockDir[s] = 0; lockTier[s] = 0; lockLine[s] = 0.0; lockLi[s] = 0; lockBar[s] = 0;
+      for(int l = 0; l < LEVELS; l++) ResetKLMemory(s, l);
+      for(int i = 0; i < KLN; i++)
+         for(int q = 0; q < 4; q++)
+         {
+            tchN[s][i][q] = 0; tchV[s][i][q] = 0.0; tchIn[s][i][q] = false;
+            tchBar[s][i][q] = 0; tchBarHit[s][i][q] = false;
+            revUsed[s][i][q] = false; revUsedV[s][i][q] = 0.0;
+            KLLoadLine(s, i, q);                     // survive a restart
+         }
+      for(int l = 0; l < LEVELS; l++) { revFiredI[s][l] = -1; revFiredQ[s][l] = -1; }
+      for(int i = 0; i < KLN; i++)
+      {
+         klIch[s][i] = iIchimoku(syms[s], klTf[i], Tenkan, Kijun, SenkouB);
+         klAtr[s][i] = iATR(syms[s], klTf[i], InpATRPeriod);
+         if(klIch[s][i] == INVALID_HANDLE || klAtr[s][i] == INVALID_HANDLE) return(INIT_FAILED);
       }
    }
 
@@ -386,6 +525,11 @@ void OnDeinit(const int reason)
       if(ichD1[s] != INVALID_HANDLE) IndicatorRelease(ichD1[s]);
       for(int l = 0; l < LEVELS; l++)
          if(atr[s][l] != INVALID_HANDLE) IndicatorRelease(atr[s][l]);
+      for(int i = 0; i < KLN; i++)
+      {
+         if(klIch[s][i] != INVALID_HANDLE) IndicatorRelease(klIch[s][i]);
+         if(klAtr[s][i] != INVALID_HANDLE) IndicatorRelease(klAtr[s][i]);
+      }
    }
 }
 
@@ -396,6 +540,18 @@ void OnDeinit(const int reason)
 string LevelComment(int lvl, int dir)
 {
    return (dir == 1 ? "Exp Buy " : "Exp Sell ") + tfName[lvl + 1];
+}
+
+// §75 reversal trades carry their own comment so the sync and the R2 guard know them.
+string RevComment(int lvl, int dir)
+{
+   return (dir == 1 ? "Exp RevBuy " : "Exp RevSell ") + tfName[lvl + 1];
+}
+
+void ResetKLMemory(int s, int l)
+{
+   klFloor[s][l] = 0.0; tpLine[s][l] = 0.0; tpLi[s][l] = -1; posId[s][l] = 0;
+   pendBar[s][l] = 0; pendLi[s][l] = 0; pendLine[s][l] = 0.0;
 }
 
 // R2: log an unparseable magic position once per ticket — without the
@@ -427,6 +583,7 @@ void SyncStateFromPositions()
       {
          state[s][l] = 0;
          hasPos[s][l] = false;
+         revState[s][l] = 0;                      // §75
       }
    }
 
@@ -461,6 +618,15 @@ void SyncStateFromPositions()
 
          if(lvlMatch < 0)
          {
+            // §75: a reversal trade is known, not an orphan
+            int revMatch = -1;
+            for(int l = 0; l < LEVELS; l++)
+               if(comm == RevComment(l, 1) || comm == RevComment(l, -1)) { revMatch = l; break; }
+            if(revMatch >= 0)
+            {
+               revState[s][revMatch] = dir;
+               continue;
+            }
             symBlockedUnknown[s] = true;
             LogUnknownOnce(ticket, sym, comm);
             continue;
@@ -468,6 +634,7 @@ void SyncStateFromPositions()
 
          state[s][lvlMatch] = dir;
          hasPos[s][lvlMatch] = true;
+         posId[s][lvlMatch] = PositionGetInteger(POSITION_IDENTIFIER);   // §75
 
          // EA (re)started mid-trade — rebuild the protection references.
          // R4: peaks come from the level-TF bars since the position actually
@@ -490,6 +657,13 @@ void SyncStateFromPositions()
             peakHigh[s][lvlMatch] = hi;
             peakLow[s][lvlMatch]  = lo;
          }
+         // §75: rebuild the profit floor after a restart (ATR now, not at entry)
+         if(klFloor[s][lvlMatch] == 0.0)
+         {
+            double fa[1];
+            if(CopyBuffer(atr[s][lvlMatch], 0, 1, 1, fa) > 0 && fa[0] > 0)
+               klFloor[s][lvlMatch] = entryPrice[s][lvlMatch] + dir * InpKLFloorATR * fa[0];
+         }
          break;
       }
    }
@@ -505,6 +679,7 @@ void SyncStateFromPositions()
             peakHigh[s][l]   = 0.0;
             peakLow[s][l]    = 0.0;
             beMoved[s][l]    = false;
+            ResetKLMemory(s, l);                 // §75
          }
       }
    }
@@ -961,6 +1136,10 @@ bool OpenLevel(int s, int lvl, int dir, double lots, string via)
       peakHigh[s][lvl]   = price;
       peakLow[s][lvl]    = price;
       beMoved[s][lvl]    = false;
+      ResetKLMemory(s, lvl);                                         // §75
+      double fa[1];
+      if(CopyBuffer(atr[s][lvl], 0, 1, 1, fa) > 0 && fa[0] > 0)
+         klFloor[s][lvl] = price + dir * InpKLFloorATR * fa[0];
       string action = (dir == 1) ? "Buy" : "Sell";
       string msg = PCTime() + " | " + action + " " + sym + " " + tfName[lvl + 1] +
                    " @ " + DoubleToString(lots, 2) + " (bottom-up, bias " + via + ")";
@@ -1066,6 +1245,7 @@ void ManageLevelProtection(int s, int lvl)
    ulong ticket;
    if(!LevelTicket(s, lvl, ticket)) return;
    double slCur = PositionGetDouble(POSITION_SL);
+   double tpCur = PositionGetDouble(POSITION_TP);   // §75: every modify keeps the key-level TP
 
    double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
    double ask = SymbolInfoDouble(syms[s], SYMBOL_ASK);
@@ -1084,7 +1264,7 @@ void ManageLevelProtection(int s, int lvl)
                         : (dSl > ask + minDist);
       if(okD)
       {
-         if(trade.PositionModify(ticket, dSl, 0))
+         if(trade.PositionModify(ticket, dSl, tpCur))
             slCur = dSl;
          else
             Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " disaster SL attach failed, retcode " +
@@ -1108,7 +1288,7 @@ void ManageLevelProtection(int s, int lvl)
                           : (slNew < slCur - point && slNew > ask + minDist);
          if(ok)
          {
-            if(!trade.PositionModify(ticket, slNew, 0))
+            if(!trade.PositionModify(ticket, slNew, tpCur))
                Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " BE SL modify failed, retcode " +
                      IntegerToString(trade.ResultRetcode()));
             else
@@ -1126,6 +1306,7 @@ void ManageLevelProtection(int s, int lvl)
    // Re-read the current stop first — the BE block above may have moved it.
    if(!LevelTicket(s, lvl, ticket)) return;
    slCur = PositionGetDouble(POSITION_SL);
+   tpCur = PositionGetDouble(POSITION_TP);
 
    double armATR = (lvl >= 3) ? InpTrailActivateATR : InpSpikeLockATR;
    bool armed = isLong ? (bid >= entryPrice[s][lvl] + armATR * atrVal)
@@ -1142,7 +1323,7 @@ void ManageLevelProtection(int s, int lvl)
                           slCur - slNew >= 0.3 * atrVal);
       if(ok)
       {
-         if(!trade.PositionModify(ticket, slNew, 0))
+         if(!trade.PositionModify(ticket, slNew, tpCur))
             Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " trail SL modify failed, retcode " +
                   IntegerToString(trade.ResultRetcode()));
       }
@@ -1231,6 +1412,513 @@ bool ExitLevel(int s, int l, string reason)
 }
 
 //==============================================================
+// §75 HTF key levels
+//==============================================================
+
+// Lines above tier lvl start at KL index lvl (the tier's own TF is lvl-1).
+int KLFirst(int lvl)
+{
+   return (lvl > (int)InpKLMinTF) ? lvl : (int)InpKLMinTF;
+}
+
+// Line q (0 tenkan, 1 kijun, 2 Span A, 3 Span B) of key TF i on its last closed bar.
+bool KLLine(int s, int i, int q, double &v)
+{
+   double b[1];
+   if(CopyBuffer(klIch[s][i], q, 1, 1, b) <= 0) return false;
+   if(b[0] <= 0 || b[0] == EMPTY_VALUE) return false;
+   v = b[0];
+   return true;
+}
+
+// Nearest line at or beyond the profit floor in the trade's direction.
+bool KLNext(int s, int lvl, int dir, double floorPx, double &L, int &li)
+{
+   li = -1; L = 0.0;
+   for(int i = KLFirst(lvl); i < KLN; i++)
+      for(int q = 0; q < 4; q++)
+      {
+         double v;
+         if(!KLLine(s, i, q, v)) continue;
+         if(dir == 1) { if(v >= floorPx && (li < 0 || v < L)) { L = v; li = i; } }
+         else         { if(v <= floorPx && (li < 0 || v > L)) { L = v; li = i; } }
+      }
+   return li >= 0;
+}
+
+// The range a touch is tested on for key TF i: the last closed M1 bar (REVT_PRICE) or the line-TF
+// candle holding it, from its open (REVT_TF_BAR).
+bool KLTouchRange(int s, int i, double &lo, double &hi, datetime &bar)
+{
+   MqlRates m1[];
+   if(CopyRates(syms[s], PERIOD_M1, 1, 1, m1) != 1) return false;
+   lo = m1[0].low; hi = m1[0].high; bar = m1[0].time;
+   if(InpRevTouchMode != REVT_TF_BAR) return true;
+   int sh = iBarShift(syms[s], klTf[i], m1[0].time);
+   if(sh < 0) return false;
+   bar = iTime(syms[s], klTf[i], sh);
+   hi  = iHigh(syms[s], klTf[i], sh);
+   lo  = iLow(syms[s], klTf[i], sh);
+   if(sh == 0)                       // forming candle: only up to the last closed M1 bar
+   {
+      MqlRates r[];
+      int n = CopyRates(syms[s], PERIOD_M1, bar, m1[0].time, r);
+      if(n <= 0) return false;
+      hi = r[0].high; lo = r[0].low;
+      for(int b = 1; b < n; b++) { if(r[b].high > hi) hi = r[b].high; if(r[b].low < lo) lo = r[b].low; }
+   }
+   return true;
+}
+
+// The line above tier lvl that the last closed M1 bar TOUCHED (its low..high, widened by tol,
+// reaches the line), the one nearest px if several; with InpRevFirstTouch only a line on its first touch,
+// with InpRevOncePerLine never a line already faded.
+bool KLTouched(int s, int lvl, double px, double tol, double &L, int &li, int &lq)
+{
+   li = -1; lq = -1; L = 0.0;
+   double best = 0.0;
+   for(int i = KLFirst(lvl); i < KLN; i++)
+   {
+      double lo, hi; datetime bar;
+      if(!KLTouchRange(s, i, lo, hi, bar)) continue;
+      for(int q = 0; q < 4; q++)
+      {
+         double v;
+         if(!KLLine(s, i, q, v)) continue;
+         if(InpRevFirstTouch && tchN[s][i][q] > 1) continue;
+         if(InpRevOncePerLine && revUsed[s][i][q]) continue;
+         if(v < lo - tol || v > hi + tol) continue;
+         if(li < 0 || MathAbs(v - px) < best) { best = MathAbs(v - px); L = v; li = i; lq = q; }
+      }
+   }
+   return li >= 0;
+}
+
+// Terminal global variables keep the touch count and the faded-line memory across a restart.
+string KLGVName(int s, int i, int q, string f)
+{
+   return "KL" + IntegerToString(MAGIC) + "_" + syms[s] + "_" + klName[i] + "_" + klLineName[q] + "_" + f;
+}
+
+void KLSaveLine(int s, int i, int q)
+{
+   GlobalVariableSet(KLGVName(s, i, q, "N"), tchN[s][i][q]);
+   GlobalVariableSet(KLGVName(s, i, q, "V"), tchV[s][i][q]);
+   GlobalVariableSet(KLGVName(s, i, q, "U"), revUsed[s][i][q] ? 1.0 : 0.0);
+   GlobalVariableSet(KLGVName(s, i, q, "UV"), revUsedV[s][i][q]);
+}
+
+void KLLoadLine(int s, int i, int q)
+{
+   if(!GlobalVariableCheck(KLGVName(s, i, q, "N"))) return;
+   tchN[s][i][q]     = (int)GlobalVariableGet(KLGVName(s, i, q, "N"));
+   tchV[s][i][q]     = GlobalVariableGet(KLGVName(s, i, q, "V"));
+   revUsed[s][i][q]  = GlobalVariableGet(KLGVName(s, i, q, "U")) > 0.5;
+   revUsedV[s][i][q] = GlobalVariableGet(KLGVName(s, i, q, "UV"));
+   tchIn[s][i][q]    = false;
+}
+
+// After a reversal scan: every line faded this minute is used up (all tiers of one event fade together).
+void KLMarkFired(int s)
+{
+   for(int l = 0; l < LEVELS; l++)
+   {
+      int i = revFiredI[s][l], q = revFiredQ[s][l];
+      revFiredI[s][l] = -1; revFiredQ[s][l] = -1;
+      if(i < 0 || q < 0 || !InpRevOncePerLine) continue;
+      double v;
+      if(!KLLine(s, i, q, v)) continue;
+      if(!revUsed[s][i][q])
+         Print(PCTime() + " | " + syms[s] + " " + klName[i] + " " + klLineName[q] + " " + DoubleToString(v, 2) +
+               " faded once: no more reversals on it until it moves to a new level");
+      revUsed[s][i][q] = true; revUsedV[s][i][q] = v;
+      if(tchN[s][i][q] == 0) { tchN[s][i][q] = 1; tchV[s][i][q] = v; }
+      KLSaveLine(s, i, q);
+   }
+}
+
+// Count the touches of every key line from the last closed M1 bar (for the first-touch rule), and free
+// a faded line once its value has moved InpRevNewLineATR x ATR(its TF) away (a new line).
+void KLUpdateTouches(int s)
+{
+   for(int i = 0; i < KLN; i++)
+   {
+      double ai[1];
+      if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+      for(int q = 0; q < 4; q++)
+      {
+         double v;
+         if(!revUsed[s][i][q] || !KLLine(s, i, q, v)) continue;
+         if(MathAbs(v - revUsedV[s][i][q]) > InpRevNewLineATR * ai[0])
+         {
+            revUsed[s][i][q] = false; tchN[s][i][q] = 0; tchIn[s][i][q] = false;
+            KLSaveLine(s, i, q);
+         }
+      }
+   }
+   if(!InpRevFirstTouch) return;
+
+   if(InpRevTouchMode == REVT_TF_BAR)
+   {
+      // A touch is a line-TF candle reaching the line; it ends once a whole candle closes without
+      // touching; a line that moves 0.5 x ATR(its TF) from its first-touch value is a new line.
+      for(int i = 0; i < KLN; i++)
+      {
+         double lo, hi, ai[1]; datetime bar;
+         if(!KLTouchRange(s, i, lo, hi, bar)) continue;
+         if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+         for(int q = 0; q < 4; q++)
+         {
+            double v;
+            if(!KLLine(s, i, q, v)) continue;
+            double rd = (InpRevOncePerLine ? InpRevNewLineATR : 0.5) * ai[0];
+            if(tchN[s][i][q] > 0 && !revUsed[s][i][q] && MathAbs(v - tchV[s][i][q]) > rd)
+            {
+               tchN[s][i][q] = 0; tchIn[s][i][q] = false;
+               KLSaveLine(s, i, q);
+            }
+            if(bar != tchBar[s][i][q])
+            {
+               if(tchBar[s][i][q] != 0 && !tchBarHit[s][i][q]) tchIn[s][i][q] = false;
+               tchBar[s][i][q] = bar; tchBarHit[s][i][q] = false;
+            }
+            if(lo <= v && hi >= v)
+            {
+               tchBarHit[s][i][q] = true;
+               if(!tchIn[s][i][q])
+               {
+                  tchN[s][i][q]++; tchIn[s][i][q] = true;
+                  if(tchN[s][i][q] == 1) tchV[s][i][q] = v;
+                  KLSaveLine(s, i, q);
+               }
+            }
+         }
+      }
+      return;
+   }
+   double a4[1];
+   if(CopyBuffer(klAtr[s][KL_H4], 0, 1, 1, a4) <= 0 || a4[0] <= 0) return;
+   MqlRates m1[];
+   if(CopyRates(syms[s], PERIOD_M1, 1, 1, m1) != 1) return;
+   double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
+   for(int i = 0; i < KLN; i++)
+   {
+      double ai[1];
+      if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+      double rd = InpRevOncePerLine ? InpRevNewLineATR * ai[0] : 0.5 * a4[0];
+      for(int q = 0; q < 4; q++)
+      {
+         double v;
+         if(!KLLine(s, i, q, v)) continue;
+         if(tchN[s][i][q] > 0 && !revUsed[s][i][q] && MathAbs(v - tchV[s][i][q]) > rd)
+         {
+            tchN[s][i][q] = 0; tchIn[s][i][q] = false;              // the line moved: a new line
+            KLSaveLine(s, i, q);
+         }
+         bool nearL = m1[0].low <= v && m1[0].high >= v;                // the M1 bar touched the line
+         if(nearL && !tchIn[s][i][q])
+         {
+            tchN[s][i][q]++; tchIn[s][i][q] = true;
+            if(tchN[s][i][q] == 1) tchV[s][i][q] = v;
+            KLSaveLine(s, i, q);
+         }
+         else if(tchIn[s][i][q] && MathAbs(bid - v) > 0.5 * a4[0])
+            tchIn[s][i][q] = false;
+      }
+   }
+}
+
+// An H4 line and a D1/W1/MN1 line both within InpKLConfTolATR x ATR(H4) of px.
+bool KLConfluence(int s, double px)
+{
+   double a[1];
+   if(CopyBuffer(klAtr[s][KL_H4], 0, 1, 1, a) <= 0 || a[0] <= 0) return false;
+   double tol = InpKLConfTolATR * a[0];
+   bool h4 = false, d1 = false;
+   for(int q = 0; q < 4; q++)
+   {
+      double v;
+      if(KLLine(s, KL_H4, q, v) && MathAbs(v - px) <= tol) h4 = true;
+      for(int i = KL_H4 + 1; i < KLN; i++)
+         if(KLLine(s, i, q, v) && MathAbs(v - px) <= tol) d1 = true;
+   }
+   return h4 && d1;
+}
+
+// Open time of the TF-i bar that holds t.
+datetime KLBarOpen(int s, int i, datetime t)
+{
+   int sh = iBarShift(syms[s], klTf[i], t);
+   return (sh >= 0) ? iTime(syms[s], klTf[i], sh) : 0;
+}
+
+// Close time of the forming TF-i bar (MN1: the 1st of next month).
+datetime KLBarEnd(int s, int i)
+{
+   datetime t0 = iTime(syms[s], klTf[i], 0);
+   if(klTf[i] != PERIOD_MN1) return t0 + PeriodSeconds(klTf[i]);
+   MqlDateTime dt;
+   TimeToStruct(t0, dt);
+   dt.mon++;
+   if(dt.mon > 12) { dt.mon = 1; dt.year++; }
+   return StructToTime(dt);
+}
+
+// After a key-level exit at px on line L of TF li, at time t: the H4+D1 hold and the re-entry lock.
+void KLAfterExit(int s, int lvl, int dir, double px, double L, int li, datetime t)
+{
+   if(InpKLConfHold && KLConfluence(s, px))
+   {
+      holdUntil[s] = KLBarOpen(s, KL_H4, t) + PeriodSeconds(PERIOD_H4);
+      string msg = PCTime() + " | " + syms[s] + " H4+D1 key level at " + DoubleToString(px, 2) +
+                   ": no new trend entries until the next H4 bar";
+      Print(msg); Alert(msg); SendNotification(msg);
+   }
+   if(InpKLReentry != KLRE_NONE)
+   {
+      lockDir[s]  = dir;
+      lockTier[s] = lvl;
+      lockLine[s] = L;
+      lockLi[s]   = (InpKLBreachLevelTF && li >= 0) ? li : (int)MathMax(0, lvl - 1);
+      lockBar[s]  = KLBarOpen(s, lockLi[s], t);
+      Print(PCTime() + " | " + syms[s] + " re-entry " + (dir == 1 ? "long" : "short") + " locked at " +
+            DoubleToString(L, 2) + " until a " + klName[lockLi[s]] + " close beyond it" +
+            (InpKLReentry == KLRE_EITHER ? " or a " + tfName[lvl + 1] + " realign" :
+             InpKLReentry == KLRE_REALIGN ? " (realign mode)" : ""));
+   }
+}
+
+// Release the re-entry lock once its condition is met (checked every closed M1 bar).
+void KLReleaseLock(int s)
+{
+   if(lockDir[s] == 0) return;
+   bool rel = false;
+   if(InpKLReentry == KLRE_REALIGN || InpKLReentry == KLRE_EITHER)
+      if(ChainAligned(s, lockTier[s] + 1) != lockDir[s]) rel = true;
+   if(!rel && (InpKLReentry == KLRE_BREACH || InpKLReentry == KLRE_EITHER))
+   {
+      int i = lockLi[s];
+      double a[1];
+      if(iTime(syms[s], klTf[i], 1) >= lockBar[s] && CopyBuffer(klAtr[s][i], 0, 1, 1, a) > 0 &&
+         (iClose(syms[s], klTf[i], 1) - lockLine[s]) * lockDir[s] > InpKLBreachBufATR * a[0])
+         rel = true;
+   }
+   if(rel)
+   {
+      Print(PCTime() + " | " + syms[s] + " re-entry lock released");
+      lockDir[s] = 0;
+   }
+}
+
+bool SetTP(int s, int lvl, ulong ticket, double sl, double tp)
+{
+   if(trade.PositionModify(ticket, sl, tp)) return true;
+   Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " key-level TP modify failed, retcode " +
+         IntegerToString(trade.ResultRetcode()));
+   return false;
+}
+
+// Per closed M1 bar for an open trend level: refresh the broker TP, take a touch at market,
+// or hold a late-candle touch until the line's bar closes.
+void ManageKeyLevel(int s, int l)
+{
+   int dir = state[s][l];
+   if(dir == 0) return;
+   ulong ticket;
+   if(!LevelTicket(s, l, ticket)) return;
+   double   slCur  = PositionGetDouble(POSITION_SL);
+   double   tpCur  = PositionGetDouble(POSITION_TP);
+   datetime opened = (datetime)PositionGetInteger(POSITION_TIME);
+   string sym   = syms[s];
+   double bid   = SymbolInfoDouble(sym, SYMBOL_BID);
+   double ask   = SymbolInfoDouble(sym, SYMBOL_ASK);
+   double px    = (dir == 1) ? bid : ask;
+   double point = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+
+   if(pendBar[s][l] != 0)                     // late-candle hold in progress
+   {
+      int li = pendLi[s][l];
+      if(iTime(sym, klTf[li], 0) != pendBar[s][l])
+      {
+         double L = pendLine[s][l];
+         if(ExitLevel(s, l, "key level " + klName[li] + ", held to its candle close"))
+            KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
+         return;
+      }
+      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
+      return;
+   }
+
+   double L; int li;
+   if(klFloor[s][l] == 0.0 || !KLNext(s, l, dir, klFloor[s][l], L, li))
+   {
+      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
+      return;
+   }
+   bool late    = InpKLLateMin > 0 && KLBarEnd(s, li) - TimeCurrent() <= InpKLLateMin * 60;
+   bool touched = (px - L) * dir >= 0;
+   if(late && !touched)
+   {
+      MqlRates m1[];
+      if(CopyRates(sym, PERIOD_M1, 1, 1, m1) == 1 && m1[0].time >= opened)
+         touched = (dir == 1) ? (m1[0].high >= L) : (m1[0].low + (ask - bid) <= L);
+   }
+   if(touched && late)
+   {
+      pendBar[s][l] = iTime(sym, klTf[li], 0); pendLi[s][l] = li; pendLine[s][l] = L;
+      string msg = PCTime() + " | " + sym + " " + tfName[l + 1] + " touched the " + klName[li] +
+                   " key level in its last " + IntegerToString(InpKLLateMin) + " min: holding to the candle close";
+      Print(msg); Alert(msg); SendNotification(msg);
+      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
+      return;
+   }
+   if(touched)
+   {
+      if(ExitLevel(s, l, "HTF key level " + klName[li]))
+         KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
+      return;
+   }
+   tpLine[s][l] = L; tpLi[s][l] = li;
+   double want = late ? 0.0 : NormalizeDouble(L, digits);
+   if(want != 0.0 && !((dir == 1) ? want > bid + minDist : want < ask - minDist)) want = 0.0;
+   if(MathAbs(want - tpCur) >= point) SetTP(s, l, ticket, slCur, want);
+}
+
+// A level that the sync found closed by the broker: was it the key-level TP?
+void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
+{
+   if(pid == 0 || !HistorySelectByPosition(pid)) return;
+   for(int i = HistoryDealsTotal() - 1; i >= 0; i--)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      if(HistoryDealGetInteger(d, DEAL_ENTRY) != DEAL_ENTRY_OUT) continue;
+      if(HistoryDealGetInteger(d, DEAL_REASON) == DEAL_REASON_TP)
+      {
+         double px = HistoryDealGetDouble(d, DEAL_PRICE);
+         string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] + " (key-level TP " +
+                      (li >= 0 ? klName[li] : "?") + " @ " + DoubleToString(px, 2) + ")";
+         Print(msg); Alert(msg); SendNotification(msg);
+         KLAfterExit(s, l, dir, px, line > 0 ? line : px, li, (datetime)HistoryDealGetInteger(d, DEAL_TIME));
+      }
+      return;
+   }
+}
+
+//==============================================================
+// §75 Reversal trades (off by default)
+//==============================================================
+
+bool RevTicket(int s, int lvl, ulong &ticket)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ticket = PositionGetTicket(i);
+      if(!PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL) != syms[s]) continue;
+      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+      string comm = PositionGetString(POSITION_COMMENT);
+      if(comm == RevComment(lvl, 1) || comm == RevComment(lvl, -1)) return true;
+   }
+   return false;
+}
+
+// Every open reversal takes profit at the kijun of the LOWEST tier with one open; a kijun at or
+// past the price closes them at market.
+void ManageReversals(int s)
+{
+   int lo = -1;
+   for(int l = 0; l < LEVELS; l++)
+      if(revState[s][l] != 0) { lo = l; break; }
+   if(lo < 0) return;
+   double kj[1];
+   if(CopyBuffer(ich[s][lo + 1], 1, 1, 1, kj) <= 0 || kj[0] <= 0) return;
+   string sym = syms[s];
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   double point = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   for(int l = 0; l < LEVELS; l++)
+   {
+      int dir = revState[s][l];
+      if(dir == 0) continue;
+      ulong ticket;
+      if(!RevTicket(s, l, ticket)) continue;
+      double px = (dir == 1) ? bid : ask;
+      if((px - kj[0]) * dir >= 0)
+      {
+         if(trade.PositionClose(ticket))
+         {
+            revState[s][l] = 0;
+            string msg = PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (at the " + tfName[lo + 1] + " kijun)";
+            Print(msg); Alert(msg); SendNotification(msg);
+         }
+         continue;
+      }
+      double tp = NormalizeDouble(kj[0], digits);
+      bool ok = (dir == 1) ? tp > bid + minDist : tp < ask - minDist;
+      if(ok && MathAbs(tp - PositionGetDouble(POSITION_TP)) >= point)
+         trade.PositionModify(ticket, PositionGetDouble(POSITION_SL), tp);
+   }
+}
+
+// Tier lvl signalled dir with every gate passed: if the price sits at a key line of a TF above
+// the tier, open the opposite trade (lots as the trend trade's risk rule).
+bool TryReversal(int s, int lvl, int dir)
+{
+   string sym = syms[s];
+   double a[1];
+   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || a[0] <= 0) return false;
+   double ra  = a[0];
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   double L; int li, lq;
+   if(!KLTouched(s, lvl, (dir == 1) ? ask : bid, InpRevTolATR * ra, L, li, lq)) return false;
+   double kj[1];
+   if(CopyBuffer(ich[s][lvl + 1], 1, 1, 1, kj) <= 0 || kj[0] <= 0) return false;
+   int    r  = -dir;
+   double rp = (r == 1) ? ask : bid;
+   double rs = (r == 1) ? MathMin(L, bid) - InpRevStopATR * ra : MathMax(L, ask) + InpRevStopATR * ra;
+   double sd = (rp - rs) * r, gain = (kj[0] - rp) * r;
+   if(sd <= 0 || gain <= 0 || gain < InpRevMinRR * sd) return false;
+
+   double point   = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   rs = NormalizeDouble(rs, digits);
+   double tp = NormalizeDouble(kj[0], digits);
+   if(!((r == 1) ? rs < bid - minDist : rs > ask + minDist)) return false;
+   if(!((r == 1) ? tp > bid + minDist : tp < ask - minDist)) tp = 0.0;
+
+   double lots = RiskLots(s, lvl) * InpRevLotMult;
+   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP), lotMin = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   if(lotStep > 0) lots = MathFloor(lots / lotStep) * lotStep;
+   lots = MathMax(lotMin, lots);
+   CapLotsToMargin(sym, (r == 1), lots);
+
+   trade.SetTypeFillingBySymbol(sym);
+   bool ok = (r == 1) ? trade.Buy(lots, sym, rp, rs, tp, RevComment(lvl, r))
+                      : trade.Sell(lots, sym, rp, rs, tp, RevComment(lvl, r));
+   if(ok)
+   {
+      revState[s][lvl] = r;
+      revFiredI[s][lvl] = li; revFiredQ[s][lvl] = lq;
+      string msg = PCTime() + " | " + (r == 1 ? "Buy" : "Sell") + " " + sym + " reversal " + tfName[lvl + 1] +
+                   " @ " + DoubleToString(lots, 2) + " (" + tfName[lvl + 1] + " " + (dir == 1 ? "buy" : "sell") +
+                   " signal at the first touch of the " + klName[li] + " " + klLineName[lq] + " " +
+                   DoubleToString(L, 2) + ")";
+      Print(msg); Alert(msg); SendNotification(msg);
+   }
+   else
+   {
+      string fail = PCTime() + " | " + sym + " reversal " + tfName[lvl + 1] + " order failed, retcode " +
+                    IntegerToString(trade.ResultRetcode());
+      Print(fail); Alert(fail);
+   }
+   return ok;
+}
+
+//==============================================================
 // Main Loop
 //==============================================================
 
@@ -1263,7 +1951,27 @@ void OnTick()
 
       // Sync position state once per tick on the first new M1 bar instead of
       // rebuilding it on every single tick.
-      if(!synced) { SyncStateFromPositions(); synced = true; }
+      if(!synced)
+      {
+         // §75: remember what was open, so a level the broker closed at its key-level TP is seen
+         int    prevSt[MAX_SYMS][LEVELS];
+         long   prevPid[MAX_SYMS][LEVELS];
+         double prevLine[MAX_SYMS][LEVELS];
+         int    prevLi[MAX_SYMS][LEVELS];
+         for(int a = 0; a < symsCount; a++)
+            for(int l = 0; l < LEVELS; l++)
+            {
+               prevSt[a][l] = state[a][l]; prevPid[a][l] = posId[a][l];
+               prevLine[a][l] = tpLine[a][l]; prevLi[a][l] = tpLi[a][l];
+            }
+         SyncStateFromPositions();
+         synced = true;
+         if(InpKLTP)
+            for(int a = 0; a < symsCount; a++)
+               for(int l = 0; l < LEVELS; l++)
+                  if(prevSt[a][l] != 0 && state[a][l] == 0)
+                     DetectBrokerTP(a, l, prevSt[a][l], prevPid[a][l], prevLine[a][l], prevLi[a][l]);
+      }
 
       // Exits and profit protection per level
       for(int l = 0; l < LEVELS; l++)
@@ -1282,9 +1990,19 @@ void OnTick()
                ExitLevel(s, l, "rejection");
          }
 
+         // §75: key-level TP, late-candle hold
+         if(InpKLTP && state[s][l] != 0) ManageKeyLevel(s, l);
+
          // Profit protection: BE + spike-lock chandelier trail
          if(state[s][l] != 0) ManageLevelProtection(s, l);
       }
+
+      // §75: reversal TPs, the first-touch count and the re-entry lock
+      if(InpRevEnabled && (InpRevFirstTouch || InpRevOncePerLine)) KLUpdateTouches(s);
+      ManageReversals(s);
+      KLReleaseLock(s);
+      bool klHold  = InpKLTP && TimeCurrent() < holdUntil[s];
+      bool revFired = false;
 
       // Entry consolidation: when several tiers align at once, only the
       // LARGEST one opens (highest TF wins). Any smaller tier already
@@ -1315,11 +2033,31 @@ void OnTick()
             // H4 tier: D1 must carry the same bias (D1 in the cloud = no H4 trades)
             if(l == LEVELS - 1 && InpD1Filter && DailyAlign(s) != st) continue;
 
+            // §75 reversal: a signal at a key line fades it; every smaller tier that signals too
+            // fades with it, and no trend trade opens this minute
+            if(InpRevEnabled && revState[s][l] == 0 && l >= InpRevMinTier && l <= InpRevMaxTier &&
+               TryReversal(s, l, st))
+            {
+               revFired = true;
+               continue;
+            }
+            if(revFired) continue;
+
+            // §75: H4+D1 hold blocks every trend entry; the re-entry lock blocks the locked direction
+            if(klHold) break;
+            if(InpKLTP && lockDir[s] == st && (InpKLLockAllTiers || l <= lockTier[s])) continue;
+
             topTier = l;
             topDir  = st;
             topVia  = via;
             break;
          }
+      }
+
+      if(revFired)
+      {
+         KLMarkFired(s);                  // §75: every line faded this minute is used up
+         ManageReversals(s);              // all reversals to the lowest tier's kijun
       }
 
       if(topTier >= 0)

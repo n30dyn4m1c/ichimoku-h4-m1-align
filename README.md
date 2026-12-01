@@ -34,6 +34,18 @@ Both builds carry their own magic number, so they can run on the same account
 > The pre-change builds are archived as the `-archived20260923` pair;
 > `InpM5Tier = true` restores M5.
 >
+> ### 🎯 HTF key-level TP (merged 2026-12-01)
+>
+> On the user's instruction the §75 experiment is now part of both builds:
+> trend trades take profit at the nearest H4/D1/W1/MN1 tenkan, kijun, Span A
+> or Span B (≥1 ATR beyond entry), a late-candle hold, the H4+D1 hold, a
+> re-entry lock until the line's own TF closes beyond the line, and first-touch
+> once-per-line reversals at half lots. Simulated only (PF 1.28 → ~1.43–1.45
+> at a fixed lot); **not compiled in MetaEditor or run in the MT5 tester.**
+> The line-TF lock, not the line, carries most of the gain. Magic numbers are
+> unchanged. Pre-merge builds: the `-archived20261201` pair. Set `InpKLTP =
+> false` and `InpRevEnabled = false` to get the previous logic back.
+>
 > ### 🛡️ Robustness pack (added 2026-08-23)
 >
 > Both main builds carry a five-part hardening pack (review recommendations
@@ -1135,6 +1147,8 @@ re-read:
 
 | File | What it is |
 |------|------------|
+| `ichimoku-h4-m1-vps-ea-archived20261201.mq5` | The VPS build as it stood before the **§75 HTF key-level TP was merged** (2026-12-01); magic `20260858` |
+| `ichimoku-h4-m1-mt5pc-ea-archived20261201.mq5` | Its desktop twin from the same change (magic `20260860`) |
 | `ichimoku-h4-m1-vps-ea-archived20260923.mq5` | The VPS build as it stood before the **M5 tier was dropped** on 2026-09-23 — five tradable tiers (M5–H4), M1-strict cloud bias, robustness pack; magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20260923.mq5` | Its desktop twin from the same change (magic `20260860`) |
 | `ichimoku-h4-m1-vps-ea-archived20260823.mq5` | The VPS build as it stood before the **robustness pack** (R2–R6) was promoted into it on 2026-08-23 — same M1-strict cloud-bias strategy, magic `20260858` |
