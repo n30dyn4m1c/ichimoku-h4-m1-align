@@ -31,6 +31,12 @@ Since 2026-09-23 both builds **no longer open M5 trades** (`InpM5Tier =
 false`, user instruction after the §47–48 backtests); M15–H4 are unchanged.
 The pre-change builds are archived as the `-archived20260923` pair.
 
+Since 2026-12-01 both builds also carry the **§75 HTF key-level TP**
+(key-level TP, late-candle hold, H4+D1 hold, re-entry lock, first-touch
+reversals), merged on the user's instruction from
+`experiments/experimental-htf-keylevel-tp-vps-ea.mq5`; not compiled or
+tester-run. The pre-merge builds are archived as the `-archived20261201` pair.
+
 Unless the user explicitly states that a VPS file should be updated, leave
 them untouched — even when a change applies to all other EAs.
 

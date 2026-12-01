@@ -9020,3 +9020,23 @@ After comparing sizes, the user chose half: `InpRevLotMult` is now 0.5.
 - **The minimum lot still lifts most of them on a small account.** At half,
   75% of the reversals from $100 and 42% from $1,000 trade 0.1 lot.
 
+
+## 76. §75 merged into the live VPS and desktop builds
+
+**Files:** `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`), `ichimoku-h4-m1-mt5pc-ea.mq5` (magic `20260860`)
+**Archived:** `archives/*-archived20261201.mq5`
+
+User instruction (2026-12-01): merge the §75 experiment into the live VPS and
+desktop EAs. The experiment was a copy of the VPS build plus additions, so the
+VPS file is the experiment with the live magic restored; the desktop file is
+the same diff patched onto the desktop build, with `Alert()` added on the new
+key-level exits, reversal entries and failed reversal orders.
+
+- All §75 defaults carry over: `InpKLTP` on, H4+ lines, reversal on at 0.5 lots.
+  Switch both off for the previous logic.
+- Only the intended differences remain between the two builds (magic, Alert
+  calls, equity reminder).
+- Both files pass `mq5check.py`; the desktop file's remaining errors are the
+  stub's missing desktop-only APIs, as before. **Not compiled in MetaEditor,
+  not run in the MT5 tester.** No new backtest was run: the 2026 re-test was
+  blocked because the sandbox could not download HistData.
