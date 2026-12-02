@@ -99,3 +99,15 @@ public:
    uint ResultRetcode();
    double ResultPrice();
 };
+
+// Telegram copy of alerts (VPS build, 2026-12-02)
+typedef unsigned char uchar;
+enum { WHOLE_ARRAY = -1, CP_UTF8 = 65001 };
+enum ENUM_MQL_INFO_INTEGER { MQL_TESTER, MQL_OPTIMIZATION };
+int MQLInfoInteger(ENUM_MQL_INFO_INTEGER);
+template <class A> int StringToCharArray(string, A &, int = 0, int = -1, int = 0);
+template <class A> string CharArrayToString(A &, int = 0, int = -1, int = 0);
+string CharToString(uchar);
+void ResetLastError();
+int GetLastError();
+template <class A, class B> int WebRequest(string, string, string, int, A &, B &, string &);

@@ -37,6 +37,11 @@ reversals), merged on the user's instruction from
 `experiments/experimental-htf-keylevel-tp-vps-ea.mq5`; not compiled or
 tester-run. The pre-merge builds are archived as the `-archived20261201` pair.
 
+Since 2026-12-02 the **VPS build only** posts a Telegram copy of every alert
+(`InpTelegramToken` / `InpTelegramChatId`, `Telegram()` via `WebRequest`; off
+when empty), on the user's explicit instruction that it should not go into
+the desktop build. Pre-change file: `archives/ichimoku-h4-m1-vps-ea-archived20261202.mq5`.
+
 Unless the user explicitly states that a VPS file should be updated, leave
 them untouched — even when a change applies to all other EAs.
 
@@ -68,7 +73,10 @@ intended differences are:
 2. the `Alert()` calls on entries, exits, supersede-closes and failed
    orders,
 3. the equity-reminder inputs, globals and the `InitEquityAlert()` /
-   `CheckEquityAlert()` pair with its once-per-H4-bar hook in `OnTick()`.
+   `CheckEquityAlert()` pair with its once-per-H4-bar hook in `OnTick()`,
+4. the VPS-only Telegram copy of alerts: the two `InpTelegram*` inputs,
+   `UrlEncode()` / `Telegram()`, the `Telegram(...)` calls and the
+   "EA started" message in `OnInit()` (user choice, 2026-12-02).
 
 `diff` the two files after any change and confirm nothing else has drifted.
 

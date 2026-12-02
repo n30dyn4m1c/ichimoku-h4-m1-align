@@ -202,6 +202,24 @@ always-on box:
   their broker retcode, duplicate symbols in the watch list are ignored, and
   stop modifications that would only tighten microscopically are skipped to
   cut broker request volume.
+- **Telegram copy of every alert (VPS only, since 2026-12-02).** Each message
+  the desktop build pops as an `Alert()` — entries, closes, supersede-closes,
+  key-level TP / hold notices, reversals, failed orders and the "positions
+  still open — will retry" warning — is also posted to a Telegram chat, plus
+  one "EA started" message on every attach/restart. It is off until both
+  inputs are set; the desktop build does not have it.
+
+  1. In Telegram, message **@BotFather** → `/newbot` → copy the token.
+  2. Send your new bot any message, then open
+     `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy
+     `"chat":{"id": …}` (a group id starts with `-`).
+  3. In MT5 on the VPS: **Tools → Options → Expert Advisors → Allow
+     WebRequest for listed URL**, add `https://api.telegram.org`.
+  4. Set `InpTelegramToken` and `InpTelegramChatId` in the EA inputs.
+
+  Sends use `WebRequest` with a 5 s timeout, are skipped in the Strategy
+  Tester, and a failure is only logged to the journal (`Telegram send
+  failed: HTTP …`), never retried, so Telegram can never hold up trading.
 
 The VPS build's magic number is `20260858`, carried over from the experiment
 it was promoted from (`experiments/experimental-bottomup-stack-m1-strict-
@@ -1149,6 +1167,7 @@ re-read:
 |------|------------|
 | `ichimoku-h4-m1-vps-ea-archived20261201.mq5` | The VPS build as it stood before the **§75 HTF key-level TP was merged** (2026-12-01); magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20261201.mq5` | Its desktop twin from the same change (magic `20260860`) |
+| `ichimoku-h4-m1-vps-ea-archived20261202.mq5` | The VPS build as it stood before the **Telegram alert copy** was added (2026-12-02; VPS only, no desktop twin); magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20260923.mq5` | The VPS build as it stood before the **M5 tier was dropped** on 2026-09-23 — five tradable tiers (M5–H4), M1-strict cloud bias, robustness pack; magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20260923.mq5` | Its desktop twin from the same change (magic `20260860`) |
 | `ichimoku-h4-m1-vps-ea-archived20260823.mq5` | The VPS build as it stood before the **robustness pack** (R2–R6) was promoted into it on 2026-08-23 — same M1-strict cloud-bias strategy, magic `20260858` |

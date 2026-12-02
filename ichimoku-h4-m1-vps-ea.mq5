@@ -1,4 +1,13 @@
 //+------------------------------------------------------------------+
+//| 2026-12-02: TELEGRAM COPY of every alert (user instruction, VPS   |
+//| build only — the desktop twin does not have it). Each message the |
+//| desktop build pops as an Alert() is also posted to a Telegram bot |
+//| chat via WebRequest when InpTelegramToken + InpTelegramChatId are |
+//| set (empty = off, never in the tester). The terminal must allow   |
+//| https://api.telegram.org under Tools > Options > Expert Advisors. |
+//| Trading logic unchanged. Pre-change build: archives/*-20261202.   |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| 2026-12-01: §75 HTF KEY-LEVEL TP merged in (user instruction),   |
 //| promoted from experiments/experimental-htf-keylevel-tp-vps-ea.mq5.|
 //| Key-level TP, late-candle hold, H4+D1 hold, re-entry lock and the |
@@ -299,6 +308,10 @@ input bool   InpRevFirstTouch   = true;     // Fade only a line's FIRST touch; a
 input bool   InpRevOncePerLine  = true;     // A line that has been faded is never faded again (any later touch is ignored)
 input double InpRevNewLineATR   = 1.0;      // ... until its value moves this x ATR(its TF) from the faded value (a new line)
 
+input group  "Telegram (copy of every alert)"
+input string InpTelegramToken   = "";       // Bot token from @BotFather (empty = Telegram off)
+input string InpTelegramChatId  = "";       // Chat id the bot posts to (your user id, or a group id)
+
 //--- Constants and Global Variables ---
 #define MAX_SYMS 60
 #define LEVELS   5      // tradable levels: M5, M15, M30, H1, H4
@@ -451,6 +464,7 @@ int OnInit()
    trade.SetDeviationInPoints(Slippage);
    trade.SetExpertMagicNumber(MAGIC);
    SyncStateFromPositions();
+   Telegram(PCTime() + " | Ichimoku VPS EA started on " + Symbols + " (magic " + IntegerToString(MAGIC) + ")");
    return(INIT_SUCCEEDED);
 }
 
@@ -934,6 +948,47 @@ string PCTime()
    return IntegerToString(h) + ":" + StringFormat("%02d", dt.min) + " " + ampm;
 }
 
+// Percent-encode a string as UTF-8 for an x-www-form-urlencoded body.
+string UrlEncode(const string text)
+{
+   uchar b[];
+   int n = StringToCharArray(text, b, 0, WHOLE_ARRAY, CP_UTF8) - 1;   // drop the terminating 0
+   string out = "";
+   for(int i = 0; i < n; i++)
+   {
+      uchar c = b[i];
+      if((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+         c == '-' || c == '_' || c == '.' || c == '~')
+         out += CharToString(c);
+      else
+         out += StringFormat("%%%02X", (int)c);
+   }
+   return out;
+}
+
+// Post msg to the Telegram bot chat — the VPS stand-in for the desktop
+// build's Alert() popups. No-op when the token or chat id is empty and in
+// the tester. Blocks for at most 5 s; a failure is only logged, never
+// retried, so trading is never held up by Telegram.
+void Telegram(const string msg)
+{
+   if(InpTelegramToken == "" || InpTelegramChatId == "") return;
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   string url  = "https://api.telegram.org/bot" + InpTelegramToken + "/sendMessage";
+   string body = "chat_id=" + UrlEncode(InpTelegramChatId) + "&text=" + UrlEncode(msg);
+   char data[];
+   char result[];
+   StringToCharArray(body, data, 0, StringLen(body));                // ASCII after encoding, no trailing 0
+   string headers = "Content-Type: application/x-www-form-urlencoded\r\n";
+   string resHeaders;
+   ResetLastError();
+   int code = WebRequest("POST", url, headers, 5000, data, result, resHeaders);
+   if(code != 200)
+      Print("Telegram send failed: HTTP ", code, ", error ", GetLastError(),
+            (code == -1 ? " (allow https://api.telegram.org under Tools > Options > Expert Advisors)" : ""),
+            " ", CharArrayToString(result));
+}
+
 bool SpreadOK(string sym)
 {
    if(InpMaxSpreadPoints <= 0) return true;
@@ -1081,7 +1136,7 @@ bool OpenLevel(int s, int lvl, int dir, double lots, string via)
       string action = (dir == 1) ? "Buy" : "Sell";
       string msg = PCTime() + " | " + action + " " + sym + " " + tfName[lvl + 1] +
                    " @ " + DoubleToString(lots, 2) + " (bottom-up, bias " + via + ")";
-      Print(msg); SendNotification(msg);
+      Print(msg); SendNotification(msg); Telegram(msg);
    }
    return ok;
 }
@@ -1334,16 +1389,17 @@ bool ExitLevel(int s, int l, string reason)
    string side = (state[s][l] == 1) ? "Long" : "Short";
    string msg  = PCTime() + " | Close " + syms[s] + " " + side + " " +
                  tfName[l + 1] + " (" + reason + ")";
-   Print(msg); SendNotification(msg);
+   Print(msg); SendNotification(msg); Telegram(msg);
 
    if(CloseLevelPositions(s, l))
    {
       state[s][l] = 0;
       msg = PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " level closed";
-      Print(msg); SendNotification(msg);
+      Print(msg); SendNotification(msg);   // confirmation only — no Telegram, as the desktop build pops no Alert here
       return true;
    }
-   Print(PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " exit signal but positions still open — will retry");
+   msg = PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " exit signal but positions still open — will retry";
+   Print(msg); Telegram(msg);
    return false;
 }
 
@@ -1608,7 +1664,7 @@ void KLAfterExit(int s, int lvl, int dir, double px, double L, int li, datetime 
       holdUntil[s] = KLBarOpen(s, KL_H4, t) + PeriodSeconds(PERIOD_H4);
       string msg = PCTime() + " | " + syms[s] + " H4+D1 key level at " + DoubleToString(px, 2) +
                    ": no new trend entries until the next H4 bar";
-      Print(msg); SendNotification(msg);
+      Print(msg); SendNotification(msg); Telegram(msg);
    }
    if(InpKLReentry != KLRE_NONE)
    {
@@ -1706,7 +1762,7 @@ void ManageKeyLevel(int s, int l)
       pendBar[s][l] = iTime(sym, klTf[li], 0); pendLi[s][l] = li; pendLine[s][l] = L;
       string msg = PCTime() + " | " + sym + " " + tfName[l + 1] + " touched the " + klName[li] +
                    " key level in its last " + IntegerToString(InpKLLateMin) + " min: holding to the candle close";
-      Print(msg); SendNotification(msg);
+      Print(msg); SendNotification(msg); Telegram(msg);
       if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
       return;
    }
@@ -1735,7 +1791,7 @@ void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
          double px = HistoryDealGetDouble(d, DEAL_PRICE);
          string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] + " (key-level TP " +
                       (li >= 0 ? klName[li] : "?") + " @ " + DoubleToString(px, 2) + ")";
-         Print(msg); SendNotification(msg);
+         Print(msg); SendNotification(msg); Telegram(msg);
          KLAfterExit(s, l, dir, px, line > 0 ? line : px, li, (datetime)HistoryDealGetInteger(d, DEAL_TIME));
       }
       return;
@@ -1788,7 +1844,7 @@ void ManageReversals(int s)
          {
             revState[s][l] = 0;
             string msg = PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (at the " + tfName[lo + 1] + " kijun)";
-            Print(msg); SendNotification(msg);
+            Print(msg); SendNotification(msg); Telegram(msg);
          }
          continue;
       }
@@ -1843,11 +1899,14 @@ bool TryReversal(int s, int lvl, int dir)
                    " @ " + DoubleToString(lots, 2) + " (" + tfName[lvl + 1] + " " + (dir == 1 ? "buy" : "sell") +
                    " signal at the first touch of the " + klName[li] + " " + klLineName[lq] + " " +
                    DoubleToString(L, 2) + ")";
-      Print(msg); SendNotification(msg);
+      Print(msg); SendNotification(msg); Telegram(msg);
    }
    else
-      Print(PCTime() + " | " + sym + " reversal " + tfName[lvl + 1] + " order failed, retcode " +
-            IntegerToString(trade.ResultRetcode()));
+   {
+      string fail = PCTime() + " | " + sym + " reversal " + tfName[lvl + 1] + " order failed, retcode " +
+                    IntegerToString(trade.ResultRetcode());
+      Print(fail); Telegram(fail);
+   }
    return ok;
 }
 
@@ -1993,7 +2052,7 @@ void OnTick()
             {
                string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] +
                             " (superseded by " + tfName[topTier + 1] + ")";
-               Print(msg); SendNotification(msg);
+               Print(msg); SendNotification(msg); Telegram(msg);
 
                if(CloseLevelPositions(s, l))
                   state[s][l] = 0;
@@ -2007,8 +2066,11 @@ void OnTick()
          CapLotsToMargin(syms[s], (topDir == 1), lots);
 
          if(!OpenLevel(s, topTier, topDir, lots, topVia))
-            Print(PCTime() + " | " + syms[s] + " " + tfName[topTier + 1] +
-                  " entry signal but order failed, retcode " + IntegerToString(trade.ResultRetcode()));
+         {
+            string fail = PCTime() + " | " + syms[s] + " " + tfName[topTier + 1] +
+                          " entry signal but order failed, retcode " + IntegerToString(trade.ResultRetcode());
+            Print(fail); Telegram(fail);
+         }
       }
    }
 }
