@@ -10,7 +10,8 @@
 Free MetaTrader 5 Expert Advisors built on Ichimoku Kinko Hyo across a stack
 of timeframes. Two main builds sit at the repo root — the VPS deployment and
 its MT5 desktop counterpart. Their trading logic is identical; the desktop
-build adds terminal `Alert()` popups and the weekly equity reminder.
+build adds terminal `Alert()` popups and the weekly equity reminder, and the
+VPS build posts a copy of every alert to a Telegram chat.
 
 | EA | File | Model | Stack | Exit signal | Magic |
 |----|------|-------|-------|-------------|-------|
@@ -20,6 +21,18 @@ build adds terminal `Alert()` popups and the weekly equity reminder.
 Both builds carry their own magic number, so they can run on the same account
 — even the same symbol — without touching each other's positions.
 
+> ### 📨 Telegram alerts — VPS build (added 2026-12-02)
+>
+> The VPS build now posts every alert the desktop build pops up (entries,
+> closes, supersede-closes, key-level TP and hold notices, reversals, failed
+> orders) to a Telegram chat, plus an "EA started" message on each attach or
+> restart. Set `InpTelegramToken` and `InpTelegramChatId` and allow
+> `https://api.telegram.org` for WebRequest; with the inputs empty it is off.
+> Trading logic is unchanged, and the desktop build does not have it. Live on
+> the VPS since 2026-12-02. Pre-change file:
+> `archives/ichimoku-h4-m1-vps-ea-archived20261202.mq5`. Setup steps are under
+> [VPS Deployment Build](#vps-deployment-build); notes §77.
+>
 > ### ✂️ M5 tier dropped (changed 2026-09-23)
 >
 > Both main builds no longer open **M5** trades (`InpM5Tier = false`). M15,
@@ -390,12 +403,16 @@ The live terminal runs on an Ubuntu VPS under Wine, set up like this:
   (for example `DISPLAY=:1` set only on the `ExecStart` line), carry them
   over. To undo it, restore `~/override.conf.bak`, then run `daemon-reload`
   and `restart`.
-- **Deploying without MetaEditor on the VPS:** back up the old files, copy
-  the new `.mq5` over with `scp`, and copy a `.ex5` compiled from the same
-  source by a terminal on the **same MT5 build** (so the VPS loads it
-  directly). Then restart the service or re-attach the EA.
-- **Health check:** a weekday check emails you if MT5 or the EA is not
-  loading. See [VPS health check](#vps-health-check-toolsmt5-checksh) below.
+- **Deploying from the command line (the method in use since 2026-12-02):**
+  back up the live `.mq5`/`.ex5` with a dated `.bak-…` suffix, `scp` the new
+  `.mq5` to a staging name in `MQL5/Experts/`, compile it on the VPS with
+  `DISPLAY=:1 wine MetaEditor64.exe /portable /compile:"MQL5\\Experts\\<staging>.mq5"
+  /log:"MQL5\\Experts\\<staging>.log"` (the log is UTF-16LE; look for
+  `0 errors`), then move both files over the live names. A command-line
+  compile does **not** reload the running EA: re-attach it over VNC (needed
+  anyway when new inputs must be filled in) or restart the terminal.
+- **Health check:** a weekday check alerts you (email, and Telegram via
+  @HealthchecksBot since 2026-12-02) if MT5 or the EA is not loading. See [VPS health check](#vps-health-check-toolsmt5-checksh) below.
 
 > **Migrating from an older build.** The filename never changes, so an
 > existing `deploy.sh` / `auto-deploy.sh` setup picks a new build up with no
@@ -447,6 +464,12 @@ longer forwards email for anonymous users. The script uses
    healthchecks.io emails that report.
 3. If the VPS is down, no ping arrives, and healthchecks.io emails when the
    1 h grace period runs out.
+
+**Telegram too (since 2026-12-02):** the check also has healthchecks.io's
+free Telegram integration (Integrations → Telegram → `/start` to
+@HealthchecksBot → confirm the link), so every DOWN alert arrives by email
+and in Telegram. It comes from healthchecks.io's bot, not the EA's, because
+a dead VPS cannot send its own alert.
 
 **Where things live:**
 
@@ -983,7 +1006,7 @@ nudge to bank gains periodically, it fires at most once a day, and it does
 ## Configuration (Inputs)
 
 Both builds share this input set; the equity-reminder group exists only on
-the desktop build.
+the desktop build and the Telegram group only on the VPS build.
 
 **Core**
 
@@ -1064,8 +1087,14 @@ the desktop build.
 | `InpResetBaseline` | `false` | Set to `true` once to re-baseline on current equity |
 | `InpSendPush` | `true` | Also push the equity reminder to the MT5 mobile app |
 
-> The VPS build has no equity-reminder group at all — it ends at the
-> rejection-exit inputs.
+> The VPS build has no equity-reminder group at all.
+
+**Telegram — VPS build only**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpTelegramToken` | `""` | Bot token from @BotFather; empty turns Telegram off. Set it on the chart only — never commit a token to this public repo |
+| `InpTelegramChatId` | `""` | Chat id the bot posts to (your user id, or a group id starting with `-`) |
 
 ## Timeframe Stack and Tiers
 

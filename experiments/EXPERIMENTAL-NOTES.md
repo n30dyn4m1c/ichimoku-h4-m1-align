@@ -9040,3 +9040,36 @@ key-level exits, reversal entries and failed reversal orders.
   stub's missing desktop-only APIs, as before. **Not compiled in MetaEditor,
   not run in the MT5 tester.** No new backtest was run: the 2026 re-test was
   blocked because the sandbox could not download HistData.
+
+## 77. Telegram copy of every alert — VPS build only
+
+**File:** `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`)
+**Archived:** `archives/ichimoku-h4-m1-vps-ea-archived20261202.mq5`
+
+User instruction (2026-12-02): send the alerts to a Telegram bot, on the VPS
+build only (the desktop build keeps its `Alert()` popups and gets no
+Telegram). Not an experiment — no trading logic changed.
+
+- **What is sent:** every message the desktop build pops as an `Alert()`:
+  trend and reversal entries, exits, supersede-closes, key-level TP closes,
+  the late-candle and H4+D1 hold notices, reversal closes, failed entry and
+  reversal orders, and the "exit signal but positions still open — will
+  retry" warning (which the VPS build used to only log). The "level closed"
+  confirmation stays push-only, as on the desktop. `OnInit()` also sends
+  "EA started on <symbols>", so every attach or terminal restart shows up.
+- **How:** `Telegram()` POSTs to the Bot API `sendMessage` with
+  `WebRequest`, the text UTF-8 percent-encoded by `UrlEncode()`. Off when
+  `InpTelegramToken` or `InpTelegramChatId` is empty, skipped in the tester
+  and optimiser, 5 s timeout, a failure only logged (`Telegram send failed:
+  HTTP …`), never retried. The terminal must list `https://api.telegram.org`
+  under Tools → Options → Expert Advisors → Allow WebRequest.
+- **Secrets:** the token lives only in the chart inputs on the VPS. The repo
+  is public, so it is never put in a default value or a committed `.set`.
+- **Checks:** passes `mq5check.py` (stub extended with the WebRequest and
+  string-conversion APIs); compiled on the VPS with MetaEditor, 0 errors and
+  0 warnings. Deployed 2026-12-02 (backups `*.bak-20261202-pretelegram`),
+  re-attached by the user at 04:15 UTC with the inputs set, and the test
+  and start-up messages arrived.
+- **Downtime alerts** are separate: healthchecks.io (see the README's VPS
+  health check) now notifies by email and by Telegram through its own
+  @HealthchecksBot, because a dead VPS cannot send its own alert.
