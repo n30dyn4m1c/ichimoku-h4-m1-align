@@ -9164,3 +9164,47 @@ trying next (not done): H1 + H4 tiers only, no reversals, a check of the
 broker's real BTC spread and swap, and a run in the MT5 tester on the
 broker's own BTCUSD. Simulator only: the port is calibrated against MT5 on
 gold (§50, §69), never on BTC.
+
+## 80. BTCUSD build — H1 and H4 tiers only
+
+**Files:** `utilities/vps-sim/btc_tiers_study.py`; results in
+`utilities/vps-sim/results/2026-12-03-btc/h1h4.md` and `trades-h1h4-1000.csv`
+**EA:** `experiments/experimental-btcusd-vps-ea.mq5` (§78) — not changed: it
+has no switch for the M15/M30 tiers yet
+
+User request (2026-12-03), after §79: try the BTC build with only the H1 and
+H4 tiers. `vpssim.py` gained `min_tier` (lowest tier that opens trend
+trades; 0 = as before). Same data and assumptions as §79 (Binance BTCUSDT,
+2023-01 .. 2026-10, 1:100, 1 BTC per lot, no swaps or slippage).
+
+**Edge at a fixed 0.01 lot** (profit factor; net per 0.01 lot):
+
+| variant | spread ~0 | 0.02% | 0.04% | 0.08% |
+|---|---|---|---|---|
+| all tiers (§79) | 1.09 | 1.01 | 0.94 (−$756) | 0.84 |
+| H1 + H4, rH1 reversals | 1.17 | 1.09 | 1.03 (+$110) | 0.98 |
+| **H1 + H4, no reversals** | 1.19 | 1.11 | **1.04 (+$148)** | 0.99 |
+| H4 only, no reversals | 1.02 | 0.99 | 0.97 | 0.95 |
+
+- Dropping M15 and M30 turns a loss into a small profit at every spread up
+  to 0.04%, and cuts trades from ~6,300 to ~1,200. The rH1 reversals still
+  lose (PF 0.72 at 0.04%), so no reversals is best.
+- H4 on its own does worse than H4 inside H1 + H4 (H1 entries change which
+  H4 trades open, through the supersede rule).
+- **By year (H1 + H4, no reversals, 0.04%): 2023 1.24, 2024 0.84, 2025 1.04,
+  2026 1.45.** 2024 loses in every variant.
+- **From $1,000 (ladder = 0.01 lots throughout):** $1,148 after 3 years 10
+  months, max DD 52%. Each year from a fresh $1,000: $1,080 / $778 / $863 /
+  $1,249. Rolling 12-month starts: **0% ruined, but 58% end below the start**,
+  median $933, median max DD 36%.
+- **From $100:** still ruined (mid-2024); 0.01 BTC is too big for $100.
+- **From $5,000:** ladder $5,100 (51% DD), fixed 0.01 $5,148 (13% DD); the
+  BTC percent regime $11,304 (35% DD), its edge coming from bigger H4 trades.
+
+**Verdict:** H1 + H4 without reversals is the only BTC variant so far with
+a positive edge after a realistic spread, but it is thin (PF 1.04 at 0.04%,
+gone by 0.08%), loses in 2024, and over a 12-month horizon more starts end
+down than up. Not strong enough to run live. If tried, it needs: an
+`InpM15Tier` / `InpM30Tier` switch (or a min-tier input) and
+`InpRevEnabled = false` in the §78 EA, at least $1,000, the broker's real
+spread under ~0.03%, and an MT5 tester run on the broker's BTCUSD first.

@@ -263,7 +263,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
         dd_at, dd_factor, exit_max_spread, max_spread,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
-        rev_newline, ladder_step, max_lots, be_cover_pct):
+        rev_newline, ladder_step, max_lots, be_cover_pct, min_tier):
     # Review-fix switches (notes §73), all False / 0 = the live build:
     #   one_pos     #1  a running tier blocks itself and every smaller tier
     #   cloud_size  #2  size on max(2 ATR, distance to the tier cloud), capped at the disaster stop
@@ -318,6 +318,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     #   ladder_step  > 0: the lot ladder replaces the risk bands — lotmin per ladder_step of equity (at least
     #                one step), capped at max_lots; reversals take rev_risk of it, never below lotmin
     #   be_cover_pct > 0: the break-even stop sits this % of the entry price beyond it (gold: 15 points)
+    #   min_tier     lowest tier that opens trend trades (0 M5 .. 4 H4; §80 BTC H1 + H4 only = 3)
     NL = 5
     st = np.zeros(NL, np.int64); lots = np.zeros(NL); ent = np.zeros(NL); sl = np.zeros(NL)
     pkH = np.zeros(NL); pkL = np.zeros(NL); be = np.zeros(NL, np.bool_); topen = np.zeros(NL, np.int64)
@@ -599,6 +600,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                 continue
             if lv == 0 and not m5tier:
                 continue
+            if lv < min_tier:
+                continue
             tf = lv + 1
             d = np.int64(A[0, k])
             okc = d != 0
@@ -832,7 +835,7 @@ class Sim:
     OFF = dict(one_pos=False, cloud_size=False, peak_entry=False, arm_peak=False, realign=False, minlot_gate=0.0,
                daily_loss=0.0, weekly_loss=0.0, max_open_risk=0.0, fri_stop=-1, fri_flat=-1, q_from=0, q_to=0,
                streak_n=0, pause_min=0, dd_at=0.0, dd_factor=1.0, exit_max_spread=0.0, max_spread=0.60,
-               roll_spread=0.0, spread_pct=0.0, ladder_step=0.0, max_lots=1e9, be_cover_pct=0.0,
+               roll_spread=0.0, spread_pct=0.0, ladder_step=0.0, max_lots=1e9, be_cover_pct=0.0, min_tier=0,
                kl=False, late_min=0, kl_min_i=0, kl_floor=1.0, kl_conf_tol=0.0, re_mode=0, re_scope=1,
                breach_lvltf=False, breach_buf=0.0, rev=False, rev_tol=0.25, rev_stop=1.0, rev_risk=1.0,
                rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0)
@@ -897,7 +900,8 @@ class Sim:
                                    float(cf["rev_min_rr"]), int(cf["rev_min_lv"]), int(cf["rev_max_lv"]),
                                    bool(cf["rev_first"]), int(cf["rev_touch"]),
                                    bool(cf["rev_once"]), float(cf["rev_newline"]),
-                                   float(cf["ladder_step"]), float(cf["max_lots"]), float(cf["be_cover_pct"]))
+                                   float(cf["ladder_step"]), float(cf["max_lots"]), float(cf["be_cover_pct"]),
+                                   int(cf["min_tier"]))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)
