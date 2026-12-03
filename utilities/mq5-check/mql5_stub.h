@@ -74,6 +74,7 @@ double NormalizeDouble(double, int);
 double MathMax(double, double);
 double MathMin(double, double);
 double MathFloor(double);
+double MathRound(double);
 double MathAbs(double);
 string IntegerToString(long);
 string DoubleToString(double, int = 8);
