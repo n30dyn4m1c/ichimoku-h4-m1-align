@@ -99,7 +99,7 @@ def main():
     p("## Stress: EA default from $1,000, whole period\n")
     p("| variant | start | end | PF | trades | win | max DD | ruined |")
     p("|---|---|---|---|---|---|---|---|")
-    for label, over in [("spread 0.02%", dict(spread_pct=0.02)), ("spread 0.04% (base)", {}),
+    for label, over in [("spread ~0 (0.0001%)", dict(spread_pct=0.0001)), ("spread 0.02%", dict(spread_pct=0.02)), ("spread 0.04% (base)", {}),
                         ("spread 0.08%", dict(spread_pct=0.08)), ("spread 0.12%", dict(spread_pct=0.12)),
                         ("no key-level TP / reversals (pre-§75 logic)", dict(kl=False, rev=False)),
                         ("no reversals", dict(rev=False)), ("leverage 1:20", dict(lev=20.0))]:

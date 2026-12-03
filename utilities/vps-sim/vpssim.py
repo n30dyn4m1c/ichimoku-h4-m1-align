@@ -854,12 +854,12 @@ class Sim:
         self.cfg = dict(spread=spread, risk=np.asarray(risk, float), lev=lev, disaster=disaster, m5=m5,
                         contract=contract, lotmin=lotmin, lotstep=lotstep, **{**self.OFF, **switches})
 
-    def spread_series(self, spread, roll_spread):
+    def spread_series(self, spread, roll_spread, spread_pct=0.0):
         """Constant spread, or (--roll-spread) a stress model: that spread from 23:55 to 01:15 server
         time, the daily break and the minutes either side of it. Made up, not XM's history."""
         spr = np.full(len(self.o), float(spread))
-        if self.cfg["spread_pct"] > 0:                   # §79: a % of price (crypto)
-            spr = self.o * self.cfg["spread_pct"] / 100.0
+        if spread_pct > 0:                               # §79: a % of price (crypto)
+            spr = self.o * spread_pct / 100.0
         if roll_spread > 0:
             spr[(self.tod >= 23 * 60 + 55) | (self.tod < 75)] = roll_spread
         return spr
@@ -882,7 +882,7 @@ class Sim:
         k0 = max(1, int(np.searchsorted(t, pd.Timestamp(start))))
         k1 = int(np.searchsorted(t, pd.Timestamp(end)))
         tr, eqc, ruined, bal = sim(self.o, self.h, self.l, self.c, *self.P, self.day, self.tod, self.dow, self.tmin,
-                                   self.spread_series(cf["spread"], cf["roll_spread"]), k0, k1, float(start_eq),
+                                   self.spread_series(cf["spread"], cf["roll_spread"], cf["spread_pct"]), k0, k1, float(start_eq),
                                    np.asarray(cf["risk"], float), cf["lev"], cf["disaster"], cf["m5"], cf["contract"],
                                    cf["lotmin"], cf["lotstep"], cf["one_pos"], cf["cloud_size"], cf["peak_entry"],
                                    cf["arm_peak"], cf["realign"], float(cf["minlot_gate"]), float(cf["daily_loss"]),
