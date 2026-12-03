@@ -9073,3 +9073,94 @@ Telegram). Not an experiment — no trading logic changed.
 - **Downtime alerts** are separate: healthchecks.io (see the README's VPS
   health check) now notifies by email and by Telegram through its own
   @HealthchecksBot, because a dead VPS cannot send its own alert.
+
+## 78. BTCUSD copy of the live VPS build — lot-ladder risk
+
+**File:** `experiments/experimental-btcusd-vps-ea.mq5` (magic `20260896`)
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-02 (§77, Telegram included)
+
+User request (2026-12-03): a version of the live VPS EA for trading BTCUSD,
+with a different risk regime that starts at 0.01 lots. The live VPS file is
+not changed.
+
+- **Trading logic:** unchanged — M1-strict cloud bias, bottom-up bias stack,
+  robustness pack, M5 tier off, §75 key-level TP, reversals and hold/lock.
+  Every ATR-based setting (BE, chandelier, disaster stop, key-level floors)
+  scales to BTC on its own.
+- **Lot ladder (default, `InpLotMode = LOTS_LADDER`):**
+  `lots = InpBaseLots x max(1, floor(equity / InpEquityPerStep)) x tier multiplier`,
+  so 0.01 below $2,000, 0.02 from $2,000, 0.05 at $5,000 and so on, capped at
+  `InpMaxLots` (1.00) and the broker maximum, never below the broker minimum
+  (if the broker's BTC minimum is above 0.01, its minimum is used). The tier
+  multipliers (`InpLotMultM5` .. `InpLotMultH4`) are all 1.0 — every tier
+  trades the same size. Reversals keep `InpRevLotMult` (0.5), floored at the
+  broker minimum, so they are 0.01 too until the ladder reaches 0.02. The
+  margin cap (80% of free margin) still applies.
+- **Why not the gold regime:** 20% of equity per H4 trade on a 2 x ATR
+  distance is what took gold from $100; on BTC the same percents mean far
+  larger dollar swings per trade, and at small equity the 0.01 minimum is
+  already above the percent the lower tiers ask for. The percent regime is
+  kept as `LOTS_RISKPCT` with gentler numbers (tier 1: 0.5 / 0.5 / 1 / 2 / 3%
+  for M5 / M15 / M30 / H1 / H4; tier 2 half; tier 3 0.1 / 0.1 / 0.2 / 0.5 / 1%).
+- **Disaster-risk guard (`InpMaxDisasterRiskPct`, default 0 = off):** skips an
+  entry when its disaster stop (8 x ATR of the tier) at the chosen lots would
+  lose more than that % of equity. Checked before the smaller tiers are
+  superseded, so a skipped entry closes nothing. Rough size: with ATR(H4)
+  around $800, the H4 disaster stop is about $6,400 away — $64 at 0.01 lots.
+- **Points → % of price:** gold's 60-point spread cap, 30-point slippage and
+  15-point BE cover are $0.60 / $0.30 / $0.15 on a BTC feed with 0.01 points;
+  the spread cap would block every trade. They are now `InpMaxSpreadPct`
+  (0.10%, ~$100 at $100k), `InpSlippagePct` (0.05%, turned into points before
+  each order) and `InpBECoverPct` (0.01%, ~$10).
+- **Running beside the gold build:** its own magic, so positions, the R2
+  unknown-position guard and the reversal global variables (keyed by magic)
+  do not touch the gold EA's. `Symbols` defaults to `BTCUSD`; add the
+  broker's suffix. Weekend trading needs nothing new — the EA has no session
+  logic.
+- **Checks:** passes `mq5check.py` (stub gained `MathRound`). Not compiled
+  in MetaEditor, not run in the MT5 tester, and no BTC simulation — every
+  filter and threshold was tuned on gold. Backtest on the broker's BTC
+  symbol before running it live.
+
+## 79. BTCUSD build — simulator backtest
+
+**Files:** `utilities/vps-sim/btc_study.py`, `utilities/vps-sim/download_binance.py`;
+results in `utilities/vps-sim/results/2026-12-03-btc/` (`summary.md`, trades, daily equity)
+**EA:** `experiments/experimental-btcusd-vps-ea.mq5` (§78), with its defaults
+
+User request (2026-12-03): backtest the §78 BTC build. There is no MT5 here,
+so this is the Python port (`vpssim.py`). HistData has no crypto, so the data
+is **Binance spot BTCUSDT M1** (2017-09 .. 2026-10; the MN1 cloud needs the
+early years), converted from UTC to XM server time, **weekends kept**.
+`vpssim.py` gained three switches, all off for gold: the lot ladder
+(`ladder_step`, `max_lots`), the BE cover as % of price (`be_cover_pct`) and
+a spread as % of price (`spread_pct`). Assumed: 1 lot = 1 BTC, 1:100, a
+constant spread, no swaps (BTC CFD swaps are large and would make it worse)
+and no slippage. Test period 2023-01-01 .. 2026-11-01.
+
+**Result: on BTC the strategy has no edge after spread.**
+
+- **Fixed 0.01 lot, spread 0.04% (~$40 at $100k):** PF 0.94, 6,338 trades,
+  −$756 per 0.01 lot over the period. By year: 2023 1.09, 2024 0.96,
+  **2025 0.81**, 2026 1.13. By tier: M15 0.91, M30 0.94, H1 1.07, H4 1.02,
+  reversals 0.75. Only H1 and H4 are in profit, and only just.
+- **The spread decides it** (from $1,000, ladder): spread ~0 → $2,225
+  (PF 1.09); 0.02% → $1,134 (1.01); 0.04% → ruined 2025-07; 0.08% and 0.12%
+  → ruined earlier. The raw signal edge is about the size of one spread.
+- **Sizing:** from $100, every regime is ruined within weeks (the disaster
+  stop at 0.01 lot, 8 x ATR, is already a large part of $100). From $1,000
+  the ladder never gets past 0.01 and is ruined in mid-2025. From $5,000 the
+  ladder ends at $2,045 (81% DD), fixed 0.01 at $4,244 (33% DD). The BTC
+  percent regime is the best of the lot ($1,000 → $976, $5,000 → $8,730,
+  69% DD) only because it trades smaller. The gold percents (20% on H4) are
+  ruined from every start.
+- **Rolling 12-month starts:** from $100, 88% ruined; from $1,000, 22%
+  ruined, 57% end below the start, median end $841.
+- **The §75 key-level TP does not help on BTC:** without it, and without
+  the reversals, the result is the same (ruined).
+
+**Verdict:** do not run the §78 build live on BTC as it is. Things worth
+trying next (not done): H1 + H4 tiers only, no reversals, a check of the
+broker's real BTC spread and swap, and a run in the MT5 tester on the
+broker's own BTCUSD. Simulator only: the port is calibrated against MT5 on
+gold (§50, §69), never on BTC.

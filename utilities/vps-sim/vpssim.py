@@ -80,9 +80,16 @@ REASON = {0: "kumo touch", 1: "BE/trail stop", 2: "superseded", 3: "stop-out", 4
 
 
 # ------------------------------------------------------------------ data and indicators
+CRYPTO = ("BTCUSD",)     # notes §79: Binance bars (download_binance.py), stamped in UTC, trading every day
+
+
 def load(pair="XAUUSD", server_tz="Europe/Athens"):
     """M1 bid bars indexed by naive server time (XM: EET/EEST, day opens at 00:00)."""
     df = pd.read_pickle(os.path.join(HERE, "data", f"{pair}.pkl"))
+    if pair.split("-")[0] in CRYPTO:                   # UTC stamps; the weekend trades too
+        idx = pd.DatetimeIndex(df.t).tz_localize("UTC").tz_convert(server_tz).tz_localize(None)
+        df = df.set_index(idx)[["o", "h", "l", "c"]]
+        return df[~df.index.duplicated()].sort_index()
     ny = pd.DatetimeIndex(df.t).tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT")
     keep = ~ny.isna()
     df = df[keep]
@@ -256,7 +263,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
         dd_at, dd_factor, exit_max_spread, max_spread,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
-        rev_newline):
+        rev_newline, ladder_step, max_lots, be_cover_pct):
     # Review-fix switches (notes §73), all False / 0 = the live build:
     #   one_pos     #1  a running tier blocks itself and every smaller tier
     #   cloud_size  #2  size on max(2 ATR, distance to the tier cloud), capped at the disaster stop
@@ -307,6 +314,10 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     #   rev_once     a line that has been faded is never faded again, however often it is touched, until its
     #                value moves rev_newline x ATR(its TF) from the faded value (a new line); the same rule
     #                resets the first-touch count. Every tier that fades in the same minute still opens.
+    # BTC build (notes §79), all 0 = the gold build:
+    #   ladder_step  > 0: the lot ladder replaces the risk bands — lotmin per ladder_step of equity (at least
+    #                one step), capped at max_lots; reversals take rev_risk of it, never below lotmin
+    #   be_cover_pct > 0: the break-even stop sits this % of the entry price beyond it (gold: 15 points)
     NL = 5
     st = np.zeros(NL, np.int64); lots = np.zeros(NL); ent = np.zeros(NL); sl = np.zeros(NL)
     pkH = np.zeros(NL); pkL = np.zeros(NL); be = np.zeros(NL, np.bool_); topen = np.zeros(NL, np.int64)
@@ -492,7 +503,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
             beA = 0.5 if lv >= 3 else 1.0
             if not be[lv]:
                 if (d == 1 and bid >= ent[lv] + beA * a) or (d == -1 and ask <= ent[lv] - beA * a):
-                    nsl = ent[lv] + d * 15 * pt
+                    nsl = ent[lv] + d * (ent[lv] * be_cover_pct / 100.0 if be_cover_pct > 0 else 15 * pt)
                     if (d == 1 and nsl > sl[lv] + pt and nsl < bid) or (d == -1 and nsl < sl[lv] - pt and nsl > ask):
                         sl[lv] = nsl; be[lv] = True
             armA = 0.5 if lv >= 3 else 2.0
@@ -632,6 +643,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                         rt = 2 if eq >= 13000 else (1 if eq >= 7000 else 0)
                         # the same lot the trend trade would get: the tier's % against 2 x ATR (user, 2026-11-27)
                         lt = eq * risk[rt, lv] * rev_risk * rscale / 100.0 / (2.0 * ra * contract)
+                        if ladder_step > 0:
+                            lt = min(max_lots, lotmin * max(1.0, np.floor(eq / ladder_step))) * rev_risk
                         lt = max(lotmin, np.floor(lt / lotstep + 1e-9) * lotstep)
                         m1lot = contract * rp / lev
                         maxl = max(lotmin, np.floor(((eq - used) * 0.8 / m1lot) / lotstep + 1e-9) * lotstep)
@@ -662,6 +675,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                 dist = max(a * 2.0, min(dist, a * disaster_mult))
             rt = 2 if eq >= 13000 else (1 if eq >= 7000 else 0)
             lt = eq * risk[rt, lv] * rscale / 100.0 / (dist * contract)
+            if ladder_step > 0:
+                lt = min(max_lots, lotmin * max(1.0, np.floor(eq / ladder_step)))
             lt = np.floor(lt / lotstep + 1e-9) * lotstep
             if minlot_gate > 0 and risk[rt, lv] > 0 and lt < lotmin and lotmin * dist * contract / eq * 100.0 > minlot_gate:
                 continue
@@ -817,7 +832,7 @@ class Sim:
     OFF = dict(one_pos=False, cloud_size=False, peak_entry=False, arm_peak=False, realign=False, minlot_gate=0.0,
                daily_loss=0.0, weekly_loss=0.0, max_open_risk=0.0, fri_stop=-1, fri_flat=-1, q_from=0, q_to=0,
                streak_n=0, pause_min=0, dd_at=0.0, dd_factor=1.0, exit_max_spread=0.0, max_spread=0.60,
-               roll_spread=0.0,
+               roll_spread=0.0, spread_pct=0.0, ladder_step=0.0, max_lots=1e9, be_cover_pct=0.0,
                kl=False, late_min=0, kl_min_i=0, kl_floor=1.0, kl_conf_tol=0.0, re_mode=0, re_scope=1,
                breach_lvltf=False, breach_buf=0.0, rev=False, rev_tol=0.25, rev_stop=1.0, rev_risk=1.0,
                rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0)
@@ -839,10 +854,12 @@ class Sim:
         self.cfg = dict(spread=spread, risk=np.asarray(risk, float), lev=lev, disaster=disaster, m5=m5,
                         contract=contract, lotmin=lotmin, lotstep=lotstep, **{**self.OFF, **switches})
 
-    def spread_series(self, spread, roll_spread):
+    def spread_series(self, spread, roll_spread, spread_pct=0.0):
         """Constant spread, or (--roll-spread) a stress model: that spread from 23:55 to 01:15 server
         time, the daily break and the minutes either side of it. Made up, not XM's history."""
         spr = np.full(len(self.o), float(spread))
+        if spread_pct > 0:                               # §79: a % of price (crypto)
+            spr = self.o * spread_pct / 100.0
         if roll_spread > 0:
             spr[(self.tod >= 23 * 60 + 55) | (self.tod < 75)] = roll_spread
         return spr
@@ -865,7 +882,7 @@ class Sim:
         k0 = max(1, int(np.searchsorted(t, pd.Timestamp(start))))
         k1 = int(np.searchsorted(t, pd.Timestamp(end)))
         tr, eqc, ruined, bal = sim(self.o, self.h, self.l, self.c, *self.P, self.day, self.tod, self.dow, self.tmin,
-                                   self.spread_series(cf["spread"], cf["roll_spread"]), k0, k1, float(start_eq),
+                                   self.spread_series(cf["spread"], cf["roll_spread"], cf["spread_pct"]), k0, k1, float(start_eq),
                                    np.asarray(cf["risk"], float), cf["lev"], cf["disaster"], cf["m5"], cf["contract"],
                                    cf["lotmin"], cf["lotstep"], cf["one_pos"], cf["cloud_size"], cf["peak_entry"],
                                    cf["arm_peak"], cf["realign"], float(cf["minlot_gate"]), float(cf["daily_loss"]),
@@ -879,7 +896,8 @@ class Sim:
                                    bool(cf["rev"]), float(cf["rev_tol"]), float(cf["rev_stop"]), float(cf["rev_risk"]),
                                    float(cf["rev_min_rr"]), int(cf["rev_min_lv"]), int(cf["rev_max_lv"]),
                                    bool(cf["rev_first"]), int(cf["rev_touch"]),
-                                   bool(cf["rev_once"]), float(cf["rev_newline"]))
+                                   bool(cf["rev_once"]), float(cf["rev_newline"]),
+                                   float(cf["ladder_step"]), float(cf["max_lots"]), float(cf["be_cover_pct"]))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)
