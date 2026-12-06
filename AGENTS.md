@@ -1,74 +1,61 @@
 # Project Instructions
 
-## VPS EA files — do NOT modify
+MQL5 Expert Advisors (MetaTrader 5) for multi-timeframe Ichimoku trading, plus
+Python research and ops tools. One build trades real money on the user's VPS.
+A cloud session has no MetaEditor, no MT5 Strategy Tester and no test suite;
+"Checks that can run here" below lists all that can be run.
 
-The VPS EA files are deployed and running live on a VPS. They are the
-production versions and must never be changed without explicit, specific
-instruction from the user.
+## Hard rules
 
-VPS files (by name pattern):
+- **Never modify `ichimoku-h4-m1-vps-ea.mq5` unless the user explicitly says
+  the VPS file should change** — even when a change is meant for "all EAs".
+  It is the production build. Everything merged to `master` is what
+  `utilities/deploy.sh` / `auto-deploy.sh` pull onto the VPS.
+- Treat anything on the VPS as production: touch it only when asked, back up
+  before replacing a file (dated `.bak-YYYYMMDD-<reason>` suffix), and never
+  restart or stop `mt5.service` without the user asking.
+- The repo is public: never put the Telegram token, chat id, the
+  healthchecks.io URL or any other credential in an input default, a committed
+  `.set` file or the docs.
+- Review recommendation R1 (the supersede-invariant guard) was deliberately
+  **not** implemented in the main builds — do not add it without being asked.
+- Never change a main build's magic number unless the user decides it: a
+  position open under the old number is orphaned on the live account.
+- Files in `archives/` are frozen snapshots — never edit them.
+- `PROMOTION.md` is a pending proposal (§74) the user has not approved;
+  nothing in it has been done.
 
-- `ichimoku-h4-m1-vps-ea.mq5` — the single VPS build. Since 2026-08-20 it
-  carries the **M1-strict cloud bias** (magic `20260858`), promoted from
-  `experiments/experimental-bottomup-stack-m1-strict-cloud-bias-ea-most-
-  profitable.mq5` — the most profitable iteration of the cloud-bias
-  experiment (user report 2026-08-20). Rule: on M1 the cloud twist
-  (Span A vs Span B) must agree at BOTH the current bar and the far end
-  of the future cloud; M5 and above only look at the future cloud. It
-  replaced the bottom-up bias-stack build (magic `20260850`), archived as
-  `archives/ichimoku-h4-m1-vps-ea-archived20260820.mq5`.
+## The two main builds
 
-Since 2026-08-23 both builds also carry the **robustness pack** (review
-recommendations R2–R6: unknown-position guard, disaster stop, chandelier
-peak rebuild, per-symbol order filling + capped margin use, and the twin
-rule). It was promoted verbatim from
-`experiments/experimental-bottomup-stack-m1-strict-cloud-bias-robustness-vps-ea.mq5`;
-the pre-pack builds are archived as the `-archived20260823` pair.
-Recommendation R1 (the supersede-invariant guard) was deliberately **not**
-implemented — do not add it back without being asked.
+- `ichimoku-h4-m1-vps-ea.mq5` — the live VPS build, magic `20260858`.
+- `ichimoku-h4-m1-mt5pc-ea.mq5` — its desktop twin, magic `20260860`.
+  Editable, but kept in step with the VPS build (next section).
 
-Since 2026-09-23 both builds **no longer open M5 trades** (`InpM5Tier =
-false`, user instruction after the §47–48 backtests); M15–H4 are unchanged.
-The pre-change builds are archived as the `-archived20260923` pair.
+Both are the **M1-strict cloud-bias** bottom-up stack: on M1 the cloud twist
+(Span A vs Span B) must agree at BOTH the current bar and the far end of the
+future cloud; M5 and above only look at the future cloud. What has changed in
+them, newest first (each pre-change pair is in `archives/` under that date):
 
-Since 2026-12-01 both builds also carry the **§75 HTF key-level TP**
-(key-level TP, late-candle hold, H4+D1 hold, re-entry lock, first-touch
-reversals), merged on the user's instruction from
-`experiments/experimental-htf-keylevel-tp-vps-ea.mq5`; not compiled or
-tester-run. The pre-merge builds are archived as the `-archived20261201` pair.
-
-Since 2026-12-02 the **VPS build only** posts a Telegram copy of every alert
-(`InpTelegramToken` / `InpTelegramChatId`, `Telegram()` via `WebRequest`; off
-when empty), on the user's explicit instruction that it should not go into
-the desktop build. Pre-change file: `archives/ichimoku-h4-m1-vps-ea-archived20261202.mq5`.
-
-Unless the user explicitly states that a VPS file should be updated, leave
-them untouched — even when a change applies to all other EAs.
-
-## The VPS host
-
-The live terminal runs under Wine as `mt5.service` on the user's VPS; the
-README section "The VPS host" documents the layout, the deploy method and
-the MetaTrader auto-update restart loop (fixed with `KillMode=process` on
-2026-09-23). Treat anything on the VPS as production: back up before
-replacing a file, and never restart or stop the service without the user
-asking. The repo is public: never put the Telegram token, chat id, the
-healthchecks.io URL or any other credential in an input default, a committed
-`.set` file or the docs. Everything merged to `master` is what
-`utilities/deploy.sh` / `auto-deploy.sh` pull onto the VPS.
-
-Files in `archives/` are frozen snapshots — never edit them. `PROMOTION.md`
-is a pending proposal (§74) that the user has not approved; nothing in it has
-been done.
-
-## MT5 desktop EA file — editable
-
-- `ichimoku-h4-m1-mt5pc-ea.mq5` — the single desktop build, the same
-  M1-strict cloud-bias logic as the VPS file but with `Alert()` popups on
-  every entry/exit and the weekly equity reminder restored (magic
-  `20260860`). It replaced the earlier bottom-up bias-stack desktop build
-  (magic `20260852`), archived as
-  `archives/ichimoku-h4-m1-mt5pc-ea-archived20260820.mq5`.
+- **2026-12-02 — Telegram copy of every alert, VPS build only** (the user
+  asked that it not go into the desktop build): `InpTelegramToken` /
+  `InpTelegramChatId`, `Telegram()` via `WebRequest`, off when empty. Archive:
+  `ichimoku-h4-m1-vps-ea-archived20261202.mq5` (no desktop twin).
+- **2026-12-01 — §75 HTF key-level TP** (key-level TP, late-candle hold,
+  H4+D1 hold, re-entry lock, first-touch reversals), merged on the user's
+  instruction from `experiments/experimental-htf-keylevel-tp-vps-ea.mq5`.
+  Simulated only; not tester-run. Archive pair `-archived20261201`.
+- **2026-09-23 — no M5 trades** (`InpM5Tier = false`, after the §47–48
+  backtests); M15–H4 unchanged. Archive pair `-archived20260923`.
+- **2026-08-23 — robustness pack** (review R2–R6: unknown-position guard,
+  disaster stop, chandelier peak rebuild, per-symbol order filling + capped
+  margin use, twin rule), promoted verbatim from
+  `experiments/experimental-bottomup-stack-m1-strict-cloud-bias-robustness-vps-ea.mq5`.
+  Archive pair `-archived20260823`.
+- **2026-08-20 — M1-strict cloud bias** promoted from
+  `experiments/experimental-bottomup-stack-m1-strict-cloud-bias-ea-most-profitable.mq5`
+  (most profitable cloud-bias iteration, user report 2026-08-20). Replaced the
+  bottom-up bias-stack builds (magics `20260850` / `20260852`), archive pair
+  `-archived20260820`.
 
 ## Keeping the two builds in step
 
@@ -77,30 +64,40 @@ trading logic changes in one, it must change in the other — the only
 intended differences are:
 
 1. the magic number (`20260858` VPS / `20260860` desktop),
-2. the `Alert()` calls on entries, exits, supersede-closes and failed
-   orders,
-3. the equity-reminder inputs, globals and the `InitEquityAlert()` /
-   `CheckEquityAlert()` pair with its once-per-H4-bar hook in `OnTick()`,
+2. the desktop's `Alert()` popups (entries, exits, supersede-closes,
+   key-level TP and hold notices, reversals, failed orders, the "will retry"
+   warning),
+3. the desktop's equity reminder: its inputs, globals and the
+   `InitEquityAlert()` / `CheckEquityAlert()` pair with its once-per-H4-bar
+   hook in `OnTick()`,
 4. the VPS-only Telegram copy of alerts: the two `InpTelegram*` inputs,
    `UrlEncode()` / `Telegram()`, the `Telegram(...)` calls and the
-   "EA started" message in `OnInit()` (user choice, 2026-12-02).
+   "EA started" message in `OnInit()`.
 
 `diff` the two files after any change and confirm nothing else has drifted.
 A new alert message in one build needs its counterpart in the other
 (`Alert()` on the desktop, `Telegram()` on the VPS).
 
+## The VPS host
+
+The live terminal runs under Wine as `mt5.service` on the user's VPS. The
+README section "The VPS host" documents the layout, the service launcher
+`tools/mt5-run.sh` (the fix for the MetaTrader auto-update restart loops,
+which replaced the 2026-09-23 `KillMode=process` drop-in), the health check
+`tools/mt5-check.sh`, and the deploy method in use since 2026-12-02: back up,
+`scp`, compile on the VPS with `MetaEditor64.exe /compile`, then re-attach the
+EA. A compile does not reload a running EA.
+
 ## Top-down vs bottom-up
 
-The repo now holds two different models, and they should not be conflated
-in code or docs:
+The repo holds two different models; do not conflate them in code or docs:
 
 - **Top-down alignment** (the archived builds and most files in
   `experiments/`): every timeframe from the anchor down to M1 must agree
   before one trade opens.
-- **Bottom-up bias stack** (the current VPS and desktop builds): the chain
-  is grown upward from M1, each tier trades its own chain, and direction is
-  granted by a bias timeframe (H4 primary, H1 stand-in) instead of by
-  top-down agreement.
+- **Bottom-up bias stack** (the current main builds): the chain is grown
+  upward from M1, each tier trades its own chain, and direction is granted by
+  a bias timeframe (H4 primary, H1 stand-in) instead of by top-down agreement.
 
 ## Documentation
 
@@ -110,31 +107,30 @@ Three files carry the docs, and they must stay in step with the code:
   every file in `experiments/` and `archives/`.
 - `experiments/EXPERIMENTAL-NOTES.md` — one numbered section per
   experiment. The README's `§` column points at these numbers, so a new
-  section must be added at the end (never renumbered) and the README table
+  section is added at the end (never renumbered) and the README table is
   updated in the same change.
 - `ICHIMOKU-THEORIES.md` — the time/wave/price theory the filters draw on.
 
 A new EA is not finished until it has a row in the README table and a
-section in the notes.
+section in the notes. `README.md` (~1,400 lines) and the notes (~9,000) are
+long: grep for the section you need.
 
 ## Magic numbers
 
-Several experiments share a magic number with a sibling (`20260848`,
-`20260850`, `20260851`, `20260854`); the README flags them. **Give any new
-build a number nothing else uses** — check with:
+**Give any new build a number nothing else uses** — check with:
 
 ```bash
 grep -hoE '^(int|input +int|const +int) +MAGIC[A-Z_0-9]* *= *[0-9]+' \
   *.mq5 experiments/*.mq5 | grep -oE '[0-9]+$' | sort | uniq -c | sort -rn
 ```
 
-The highest number in use is `20260895` (the HTF key-level TP experiment, §75). This line goes stale every time an
-experiment is added — re-run the command above rather than trusting it.
+The highest in use is `20260895` (§75, as of 2026-12-06); re-run the command
+rather than trusting this line. Known shared numbers, flagged ⚠️ in the
+README: `20260848`, `20260850`, `20260851`, `20260854` (sibling experiments),
+and `20260858`, which three cloud-bias experiments share with the live VPS
+build — never run those alongside it on the same account.
 
 ## Checks that can run here
-
-There is no MetaEditor, no MT5 Strategy Tester and no test suite in a cloud
-session. These are the only checks:
 
 ```bash
 # Parse and type-check an EA with g++ against an MQL5 stub (NOT a compile)
@@ -148,9 +144,9 @@ python3 utilities/vps-sim/vpssim.py roll --start-eq 100
 python3 utilities/vps-sim/vpssim.py --help
 ```
 
-- `mq5check.py` always fails on the desktop build with stub errors for
-  desktop-only APIs (`ENUM_DAY_OF_WEEK`, `AccountInfoInteger`,
-  `ACCOUNT_LOGIN`). Those are expected; anything else is real. An
+- The VPS build passes `mq5check.py`. The desktop build always fails with
+  stub errors for desktop-only APIs (`ENUM_DAY_OF_WEEK`, `AccountInfoInteger`,
+  `ACCOUNT_LOGIN`); those are expected, anything else is real. An
   "undeclared" real MQL5 function means `mql5_stub.h` needs it added. Its
   line numbers are the `.mq5` line plus one.
 - HistData downloads have been blocked from the sandbox before. If they fail,
@@ -173,7 +169,7 @@ README row, and run `mq5check.py`.
 **Promotion into the main builds (only on the user's instruction):** copy the
 current root file(s) to `archives/<name>-archivedYYYYMMDD.mq5` first; apply
 the change to both builds (keeping the live magics); add a dated header box at
-the top of each file, newest first; record it in this file's history above,
+the top of each file, newest first; record it in "The two main builds" above,
 the README (callout at the top, inputs, "Archived Builds" table) and a new
 notes section; then `mq5check.py` and `diff` both files.
 
@@ -184,8 +180,6 @@ notes section; then `mq5check.py` and `diff` both files.
   restores earlier behaviour is documented that way ("set `InpX = false` for
   the previous logic").
 - Commit subjects follow `<what changed> (§NN)` or `§NN: <change>`.
-- Never change a main build's magic number without the user deciding it: a
-  position open under the old number is orphaned on the live account.
 - Tier state is rebuilt from the position comment (`Exp Buy M15`, …). MT5
   empties the comment on a partial close, so a build that partially closes
   must also match on the position identifier (see §47).
@@ -195,5 +189,3 @@ notes section; then `mq5check.py` and `diff` both files.
   that once-a-minute, per-symbol gating.
 - HistData timestamps are New York local time with US daylight saving, not a
   fixed UTC−5; `vpssim.py` converts them.
-- `README.md` (~1,400 lines) and the notes (~9,000) are long: grep for the
-  section you need.
