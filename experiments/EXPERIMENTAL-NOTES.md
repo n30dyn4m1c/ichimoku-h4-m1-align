@@ -9138,11 +9138,54 @@ nothing. Reversals (§75) are not affected: they are tried before this gate.
 
 ### Status
 
-- **Passed `mq5check.py` only.** Not simulated: HistData downloads were
-  blocked from the sandbox (proxy 403), so `vpssim.py` could not run and has
-  no switch for this guard yet. Not compiled in MetaEditor, not run in the
-  MT5 tester.
-- The defaults (5 flat bars, 1 ATR zone, 2 H4 closes, 0.3 ATR, 0.5 ATR
-  stop) are first guesses, not tuned. What to check in the tester: how many
-  entries the guard removes, and whether the tight stops are taken out by
-  noise on trades that would have run (compare `InpFLStopMode` 1, 2 and 0).
+- Passed `mq5check.py`. **Not compiled in MetaEditor, not run in the MT5
+  tester.**
+- Simulated with `vpssim.py` (new `fl*` switches, all off = unchanged) and
+  `utilities/vps-sim/flatguard_study.py`, on HistData XAUUSD M1 bid bars
+  2023-04-15 to 2026-11-13, constant $0.30 spread, no swaps or slippage.
+  The baseline is the live VPS build (§75 defaults) and reproduces the §75
+  fourth-revision figures exactly. Raw output:
+  `utilities/vps-sim/results/2026-12-07-flatguard/`. The data ends on
+  13 November, so the 7 December trade itself is not in it.
+
+### Simulation (2026-12-07)
+
+| Config, fixed 0.1 lot | 2023 | 2024 | 2025 | 2026 | 2023–26 PF | $/oz | Trades | Tight stops hit ($/oz) |
+|---|---|---|---|---|---|---|---|---|
+| live VPS (§75 defaults) | 1.01 | 1.10 | 1.44 | 1.73 | 1.43 | +7,986 | 4,784 | — |
+| **guard + M5-kijun stop, cap 0.5 ATR(H4) (EA default)** | 0.97 | 1.24 | 1.40 | 1.76 | **1.46** | +7,876 | 4,386 | 79 (−338) |
+| guard + fixed 0.5 ATR(H4) stop | 0.96 | 1.23 | 1.40 | 1.73 | 1.45 | +7,719 | 4,362 | 35 (−427) |
+| guard, normal disaster stop | 0.98 | 1.24 | 1.40 | 1.74 | 1.45 | +7,810 | 4,351 | — |
+| guard, one H4 close | 0.95 | 1.20 | 1.40 | 1.71 | 1.44 | +7,629 | 4,507 | 181 (−913) |
+| guard, three H4 closes | 0.97 | 1.25 | 1.42 | 1.77 | 1.47 | +8,009 | 4,330 | 39 (−135) |
+| guard, zone 0.5 ATR(H4) | 0.99 | 1.18 | 1.39 | 1.71 | 1.43 | +7,809 | 4,568 | 5 (−23) |
+| guard, zone 2 ATR(H4) | 1.06 | 1.15 | 1.40 | 1.73 | 1.44 | +7,357 | 4,473 | 454 (−2,380) |
+| guard, flat over 3 bars | 0.99 | 1.16 | 1.47 | 1.71 | 1.44 | +7,047 | 4,150 | 120 (−524) |
+| guard, flat over 9 bars | 0.96 | 1.24 | 1.46 | 1.84 | 1.50 | +8,559 | 4,478 | 28 (−101) |
+
+| Rolling accounts, live bands | $100: ruined / below start / median end | $1,000: ruined / below start / median end |
+|---|---|---|
+| live VPS | 22% / 47% / $142 | 1% / 38% / $7,917 |
+| **guard + M5-kijun stop (EA default)** | 25% / 40% / $576 | 3% / 31% / $16,636 |
+| guard + fixed 0.5 ATR(H4) stop | 26% / 41% / $476 | 3% / 31% / $16,159 |
+| guard, normal disaster stop | 25% / 40% / $555 | 1% / 31% / $16,636 |
+
+- **The guard is a small, mixed gain.** It removes about 400 of 4,784
+  trades (8%). PF rises 1.43 → 1.46, but $/oz falls slightly (−1.4%).
+  2024 improves a lot (1.10 → 1.24); 2023 and 2025 get slightly worse.
+- **The tight stop barely matters.** Only 79 continuations in 3.5 years
+  passed the guard and then hit the tight stop. With or without it the
+  figures are almost the same, and the cap (0.25–1.0 ATR) changes nothing.
+  It caps the loss of the case the user reported, which is rare.
+- **Rolling accounts:** fewer accounts end below their start (47% → 40%
+  from $100, 38% → 31% from $1,000) and the median end is higher, but
+  ruin is two or three accounts in 68 worse. With the tight stop off, ruin
+  from $1,000 stays at 1%.
+- **The second H4 close is worth having.** With one close, 181
+  continuations hit the tight stop (−913/oz) and PF is 1.44. With two it is
+  79 (−338) and 1.46; three is a little better again (1.47).
+- **Flat over 9 bars is the best row** (PF 1.50, +$8,559/oz, better than
+  live in 2024–2026). That was picked after seeing the table, so treat it
+  as the setting to try in the tester, not as proven.
+- The worst trend trade (−$260/oz) is the same in every row: the guard
+  does not catch it.

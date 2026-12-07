@@ -19,8 +19,8 @@
 //|     fixed distance (mode 2). Lots are unchanged, so the loss on a |
 //|     failed continuation is small. BE and the trail work as before.|
 //| Stateless (read from the bars each minute): a restart loses nothing.|
-//| Passed mq5check.py only. NOT simulated (HistData blocked from the |
-//| sandbox), NOT compiled in MetaEditor, NOT run in the MT5 tester.  |
+//| Passed mq5check.py; simulated (vpssim, 2023-26: PF 1.43 -> 1.46). |
+//| NOT compiled in MetaEditor, NOT run in the MT5 tester.            |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
 //| 2026-12-02: TELEGRAM COPY of every alert (user instruction, VPS   |
