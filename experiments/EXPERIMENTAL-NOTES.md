@@ -9073,3 +9073,76 @@ Telegram). Not an experiment — no trading logic changed.
 - **Downtime alerts** are separate: healthchecks.io (see the README's VPS
   health check) now notifies by email and by Telegram through its own
   @HealthchecksBot, because a dead VPS cannot send its own alert.
+
+## 78. Flat-level continuation guard — a decisive H4 close before a continuation, then a tight stop
+
+**File:** `experimental-flat-level-guard-vps-ea.mq5`
+**Magic number:** `20260896`
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-02 (§75 key-level TP and
+the §77 Telegram copy included), copied whole. The live file was not touched.
+
+User report (2026-12-07): the key-level TP sits on the flat lines as wanted,
+but an H4 trade opened today with its TP on the D1 kijun above while the
+price was at a flat H4 kijun, an old TP area. The trade reversed and ran far
+the other way on the wide disaster stop (8 × ATR(H4)). The user asked for:
+
+- no continuation trade at such a level unless there was a clear, decisive
+  close beyond it, and preferably one more H4 bar to see how price reacts
+  (a timed delay);
+- a tight stop on a continuation that does open, at the M5 kijun or a set
+  length.
+
+### Why the live build let it through
+
+- The H4 tier's key levels are D1, W1 and MN1 only (a tier never targets
+  its own TF), so an H4 kijun at the entry is invisible to it.
+- The §75 re-entry lock only exists after a key-level exit, lives in memory
+  (a restart clears it) and is released by **one** line-TF close beyond the
+  line by any margin (`InpKLBreachBufATR = 0`).
+- Nothing else looks at where the entry sits against a level, and every
+  entry gets the 8 × ATR disaster stop until break-even arms.
+
+### What the EA does (`InpFLGuard`, on)
+
+1. **Flat line.** A tenkan, kijun, Span A or Span B of H4, D1, W1 or MN1
+   (from `InpKLMinTF` up, never below H4) whose values on its last
+   `InpFLFlatBars` (5) closed bars lie within `InpFLFlatTolATR` (0.05) ×
+   ATR(its TF). Spans are read as the cloud under those bars, as in §75.
+2. **At the level.** The entry price is within `InpFLZoneATR` (1.0) ×
+   ATR(H4) of a flat line, on either side.
+3. **Blocked** unless the last `InpFLConfirmBars` (2) closed H4 bars all
+   closed beyond the line in the trade's direction, at least one of them by
+   `InpFLBreakATR` (0.3) × ATR(H4). Two bars is the "decisive close, then one
+   more H4 to see the reaction". H4 closes are used for D1, W1 and MN1 lines
+   too. It applies to every tier and both directions; a line ahead of the
+   entry (price still under the level) can never pass, since no H4 has
+   closed beyond it. One log line per H4 bar and side
+   (`… buy blocked at the flat H4 kijun …`), no alert.
+4. **Tight stop on a continuation that passes** (`InpFLStopMode`):
+   1 (default) the M5 kijun ± `InpFLStopBufPts` (20) points, used only if it
+   is behind the price and closer than `InpFLStopMaxATR` (0.5) × ATR(H4);
+   otherwise that cap. 2 = always the cap. 0 = the normal disaster stop. It
+   replaces the disaster stop at the order, is pushed out to the broker's
+   minimum distance if needed, and is never loosened: break-even and the
+   chandelier only tighten, and the disaster self-heal only runs when no
+   stop exists. Lots are unchanged (`RiskLots` still sizes on 2 × ATR(tier)).
+   On the H4 tier a failed continuation then loses at most a quarter of the
+   risk its lots are sized for; on M15–H1, 0.5 × ATR(H4) is roughly the sized
+   risk, against 8 × ATR(tier) before.
+5. The entry message names the line and the tight stop
+   (`…, continuation past the flat H4 kijun 4210.50, tight SL 4198.20`).
+
+Everything is read from the bars each minute, so a restart forgets
+nothing. Reversals (§75) are not affected: they are tried before this gate.
+`InpFLGuard = false` gives the parent's logic exactly.
+
+### Status
+
+- **Passed `mq5check.py` only.** Not simulated: HistData downloads were
+  blocked from the sandbox (proxy 403), so `vpssim.py` could not run and has
+  no switch for this guard yet. Not compiled in MetaEditor, not run in the
+  MT5 tester.
+- The defaults (5 flat bars, 1 ATR zone, 2 H4 closes, 0.3 ATR, 0.5 ATR
+  stop) are first guesses, not tuned. What to check in the tester: how many
+  entries the guard removes, and whether the tight stops are taken out by
+  noise on trades that would have run (compare `InpFLStopMode` 1, 2 and 0).
