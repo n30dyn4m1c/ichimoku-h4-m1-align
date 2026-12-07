@@ -19,7 +19,7 @@ OUT = os.path.join(vpssim.HERE, "results", "2026-12-07-flatguard")
 G = dict(EA, fl=True)
 CONFIGS = {
     "live VPS (§75 defaults)": EA,
-    "guard + tight stop at the M5 kijun, cap 0.5 ATR(H4) (EA default)": G,
+    "guard + tight stop at the M5 kijun, cap 0.5 ATR(H4), flat over 9 bars (EA default)": G,
     "guard + fixed tight stop 0.5 ATR(H4)": dict(G, fl_stop=2),
     "guard, normal disaster stop": dict(G, fl_stop=0),
     "guard, one H4 close (no extra bar)": dict(G, fl_nc=1),
@@ -28,7 +28,7 @@ CONFIGS = {
     "guard, zone 2 ATR(H4)": dict(G, fl_zone=2.0),
     "guard, decisive 0.5 ATR(H4)": dict(G, fl_brk=0.5),
     "guard, flat over 3 bars": dict(G, fl_bars=3),
-    "guard, flat over 9 bars": dict(G, fl_bars=9),
+    "guard, flat over 5 bars (first default)": dict(G, fl_bars=5),
     "guard + tight stop cap 1.0 ATR(H4)": dict(G, fl_cap=1.0),
     "guard + tight stop cap 0.25 ATR(H4)": dict(G, fl_cap=0.25),
 }

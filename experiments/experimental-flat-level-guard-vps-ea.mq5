@@ -19,7 +19,7 @@
 //|     fixed distance (mode 2). Lots are unchanged, so the loss on a |
 //|     failed continuation is small. BE and the trail work as before.|
 //| Stateless (read from the bars each minute): a restart loses nothing.|
-//| Passed mq5check.py; simulated (vpssim, 2023-26: PF 1.43 -> 1.46). |
+//| Passed mq5check.py; simulated (vpssim, 2023-26: PF 1.43 -> 1.50). |
 //| NOT compiled in MetaEditor, NOT run in the MT5 tester.            |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
@@ -334,7 +334,7 @@ input double InpRevNewLineATR   = 1.0;      // ... until its value moves this x 
 
 input group  "Flat-level continuation guard (notes §78)"
 input bool   InpFLGuard         = true;     // Trend entries at a flat H4/D1/W1/MN1 line need a decisive H4 close beyond it (false = parent logic)
-input int    InpFLFlatBars      = 5;        // A line is flat when its last N closed bars (its own TF) hold the same value ...
+input int    InpFLFlatBars      = 9;        // (user, 2026-12-07; 7-11 all simulate alike) A line is flat when its last N closed bars (its own TF) hold the same value ...
 input double InpFLFlatTolATR    = 0.05;     // ... within this x ATR(its TF)
 input double InpFLZoneATR       = 1.0;      // A flat line within this x ATR(H4) of the entry price is "at the level"
 input int    InpFLConfirmBars   = 2;        // The last N closed H4 bars must ALL have closed beyond the line (2 = the breakout + one more H4)

@@ -9106,7 +9106,7 @@ the other way on the wide disaster stop (8 × ATR(H4)). The user asked for:
 
 1. **Flat line.** A tenkan, kijun, Span A or Span B of H4, D1, W1 or MN1
    (from `InpKLMinTF` up, never below H4) whose values on its last
-   `InpFLFlatBars` (5) closed bars lie within `InpFLFlatTolATR` (0.05) ×
+   `InpFLFlatBars` (9; first 5, see below) closed bars lie within `InpFLFlatTolATR` (0.05) ×
    ATR(its TF). Spans are read as the cloud under those bars, as in §75.
 2. **At the level.** The entry price is within `InpFLZoneATR` (1.0) ×
    ATR(H4) of a flat line, on either side.
@@ -9189,3 +9189,42 @@ nothing. Reversals (§75) are not affected: they are tried before this gate.
   as the setting to try in the tester, not as proven.
 - The worst trend trade (−$260/oz) is the same in every row: the guard
   does not catch it.
+
+### Default changed to 9 flat bars (same day)
+
+The tables above were run with the first default of 5 flat bars
+(`edge.md` and `roll.md` in the results folder too). The user asked whether 9
+is worth it; a sweep of `InpFLFlatBars` alone (`sweep.md`), fixed 0.1 lot:
+
+| Flat bars | 2023 | 2024 | 2025 | 2026 | PF | $/oz | Trades | Tight stops hit |
+|---|---|---|---|---|---|---|---|---|
+| live VPS (no guard) | 1.01 | 1.10 | 1.44 | 1.73 | 1.43 | +7,985 | 4,784 | — |
+| 3 | 0.99 | 1.16 | 1.47 | 1.71 | 1.44 | +7,046 | 4,150 | 120 |
+| 5 | 0.97 | 1.24 | 1.40 | 1.76 | 1.46 | +7,876 | 4,386 | 79 |
+| 7 | 0.96 | 1.26 | 1.44 | 1.80 | 1.49 | +8,337 | 4,452 | 35 |
+| 8 | 0.96 | 1.26 | 1.46 | 1.84 | 1.50 | +8,599 | 4,459 | 29 |
+| **9** | 0.96 | 1.24 | 1.46 | 1.84 | **1.50** | +8,558 | 4,478 | 28 |
+| 10 | 0.97 | 1.20 | 1.45 | 1.77 | 1.47 | +8,324 | 4,590 | 23 |
+| 11 | 0.97 | 1.22 | 1.46 | 1.78 | 1.48 | +8,443 | 4,606 | 23 |
+| 13 | 0.97 | 1.21 | 1.43 | 1.75 | 1.46 | +8,258 | 4,694 | 13 |
+| 15 | 1.00 | 1.21 | 1.43 | 1.74 | 1.46 | +8,316 | 4,714 | 3 |
+| 20 | 1.01 | 1.17 | 1.43 | 1.73 | 1.44 | +8,189 | 4,747 | 1 |
+
+At 9 bars: flatness tolerance 0.1 or 0.02 ATR, or three H4 closes, all give
+PF 1.50; without the tight stop 1.49.
+
+| Rolling accounts, live bands | $100: ruined / below start / median end | $1,000: ruined / below start / median end |
+|---|---|---|
+| live VPS | 22% / 47% / $142 | 1% / 38% / $7,917 |
+| 5 bars | 25% / 40% / $576 | 3% / 31% / $16,636 |
+| **9 bars (EA default)** | **22% / 34% / $733** | **1% / 26% / $15,900** |
+| 9 bars, no tight stop | 21% / 34% / $669 | 1% / 25% / $14,666 |
+
+- **A plateau, not a spike.** 7 to 11 bars all give PF 1.47–1.50. Shorter
+  counts call brief pauses flat and block good trades; longer ones rarely
+  fire and drift back to the live figures.
+- **At 9 bars the ruin rate is the live build's again** (the 5-bar default
+  was two or three accounts worse), with fewer accounts below their start.
+- 2023 is still slightly below live (0.96 against 1.01).
+- The user chose 9 (2026-12-07): `InpFLFlatBars = 9`, and `vpssim.py`'s
+  `fl_bars` default follows it. Still simulated only.
