@@ -48,6 +48,7 @@ Usage:
     python3 utilities/vps-sim/vpssim.py roll --start-eq 100 --recommended --risk-scale 0.5   # §74
     python3 utilities/vps-sim/validate.py matrix                              # §74: the whole validation
     python3 utilities/vps-sim/keylevel_study.py all                           # §75: HTF key-level TP study
+    python3 utilities/vps-sim/flatguard_study.py                              # §78: flat-level continuation guard
 
 Porting another EA: keep load(), ichi(), build() and the run/roll harness,
 and write that EA's entry and exit rules in place of sim(). Check the port
@@ -76,7 +77,7 @@ RECOMMENDED = dict(DEFECTS, cloud_size=True, max_open_risk=30.0, dd_at=25.0, dd_
                    daily_loss=5.0, weekly_loss=10.0)
 REASON = {0: "kumo touch", 1: "BE/trail stop", 2: "superseded", 3: "stop-out", 4: "disaster stop",
           5: "weekend flat", 6: "key-level TP", 7: "key-level TP, H4+D1 hold", 8: "reversal TP", 10: "reversal stop",
-          11: "reversal kijun cross", 12: "key level, held to HTF close"}
+          11: "reversal kijun cross", 12: "key level, held to HTF close", 13: "flat-level tight stop"}
 
 
 # ------------------------------------------------------------------ data and indicators
@@ -186,6 +187,49 @@ def keylevels(main, pair="XAUUSD"):
     return KL, KLC, KLA, KLB, KLE, KRH, KRL
 
 
+def flatarrays(main, KL, nbars=5, tol=0.05, pair="XAUUSD"):
+    """Notes §78. FL[i, q, k]: key line q of TF i is flat, its last nbars closed values within tol x ATR(TF i)
+    (ATR of the last closed bar); HC[j, k]: the close of the (j+1)-th last closed H4 bar (j = 0..2); M5K[k]:
+    the M5 kijun of the last closed M5 bar."""
+    path = os.path.join(HERE, "data", f"{pair}-long.pkl")
+    src = load(pair + "-long") if os.path.exists(path) else load(pair)
+    t = main.index.values
+    n = len(t)
+    FL = np.zeros((7, 4, n), np.bool_)
+    HC = np.full((3, n), np.nan)
+    agg = {"o": "first", "h": "max", "l": "min", "c": "last"}
+    for i, m in enumerate(KLTF):
+        if m == "W":
+            key = src.index.normalize() - pd.to_timedelta((src.index.dayofweek + 1) % 7, unit="D")
+            r = src.groupby(key).agg(agg); close_t = (r.index + pd.Timedelta(days=7)).values
+        elif m == "M":
+            key = src.index.to_period("M").to_timestamp()
+            r = src.groupby(key).agg(agg); close_t = (r.index + pd.offsets.MonthBegin(1)).values
+        else:
+            r = src.resample(f"{m}min", label="left", closed="left", origin="start_day").agg(agg).dropna()
+            close_t = (r.index + pd.Timedelta(minutes=m)).values
+        hh, ll, cc = r.h, r.l, r.c
+        mid = lambda w: (hh.rolling(w).max() + ll.rolling(w).min()) / 2
+        tk, kj = mid(9), mid(26)
+        sa, sb = ((tk + kj) / 2).shift(26), mid(52).shift(26)
+        tr = pd.concat([hh - ll, (hh - cc.shift()).abs(), (ll - cc.shift()).abs()], axis=1).max(axis=1)
+        at = tr.rolling(14).mean()
+        ix = np.searchsorted(close_t, t, side="right") - 1
+        ok = ix >= 0
+        jx = np.clip(ix, 0, None)
+        for q, v in enumerate((tk, kj, sa, sb)):
+            flat = ((v.rolling(nbars).max() - v.rolling(nbars).min()) <= tol * at).values
+            FL[i, q] = ok & flat[jx]
+        if i == 3:
+            for j in range(3):
+                HC[j] = np.where(ix - j >= 0, cc.values[np.clip(ix - j, 0, None)], np.nan)
+    r = main.resample("5min", label="left", closed="left", origin="start_day").agg(agg).dropna()
+    kj5 = ((r.h.rolling(26).max() + r.l.rolling(26).min()) / 2).values
+    ix = np.searchsorted((r.index + pd.Timedelta(minutes=5)).values, t, side="right") - 1
+    M5K = np.where(ix >= 0, kj5[np.clip(ix, 0, None)], np.nan)
+    return FL, HC, M5K
+
+
 @njit(cache=True)
 def kl_next(KL, k, i0, d, floor):
     """The nearest key line at or beyond the profit floor in the trade's direction (long: the lowest
@@ -256,7 +300,11 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
         dd_at, dd_factor, exit_max_spread, max_spread,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
-        rev_newline):
+        rev_newline, fl_on, FL, HC, M5K, fl_zone, fl_nc, fl_brk, fl_stop, fl_cap, fl_buf):
+    # §78 flat-level guard (fl_on): a trend entry within fl_zone x ATR(H4) of a flat key line (FL, TFs
+    # max(kl_min_i, H4)..MN1) needs the last fl_nc closed H4 bars all beyond it, one by fl_brk x ATR(H4);
+    # a continuation that passes gets a tight stop (fl_stop 1: the M5 kijun -/+ fl_buf, inside fl_cap x
+    # ATR(H4), else that cap; 2: the cap) instead of the disaster stop.
     # Review-fix switches (notes §73), all False / 0 = the live build:
     #   one_pos     #1  a running tier blocks itself and every smaller tier
     #   cloud_size  #2  size on max(2 ATR, distance to the tier cloud), capped at the disaster stop
@@ -317,6 +365,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     ruined = -1
     pt = 0.01
     needR = np.zeros(NL, np.int64); dsl = np.zeros(NL)
+    tgt = np.zeros(NL, np.bool_); tsl = np.zeros(NL)       # §78 tight stop on a continuation
     day = -1; day_eq = start_eq
     week = -1; week_eq = start_eq; hwm = start_eq; streak = 0; pause_until = -1
     tpv = np.zeros(NL); kfl = np.zeros(NL)                 # §75 key-level TP and its profit floor
@@ -536,7 +585,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
             eqc[k - k0:] = bal
             break
         # ---- entries: largest aligned tier, H4 down
-        top = -1; tdir = 0; tlots = 0.0
+        top = -1; tdir = 0; tlots = 0.0; tcont = False
         if DAY[k] != day:
             day = DAY[k]; day_eq = eq
         wk = (DAY[k] + 3) // 7                         # weeks starting on Monday
@@ -650,6 +699,29 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     break
                 if lock_d == d and (re_scope == 1 or lv <= lock_lv):
                     continue
+            fcont = False
+            if fl_on and KLA[3, k] > 0:                 # §78 flat-level guard
+                a4 = KLA[3, k]
+                fpx = ask if d == 1 else bid
+                fblock = False
+                for i in range(max(kl_min_i, 3), 7):
+                    for q in range(4):
+                        v = KL[i, q, k]
+                        if not (v > 0) or not FL[i, q, k] or abs(fpx - v) > fl_zone * a4:
+                            continue
+                        allb = True; dec = False
+                        for j in range(fl_nc):
+                            cj = HC[j, k]
+                            if not (cj > 0) or (cj - v) * d <= 0:
+                                allb = False; break
+                            if (cj - v) * d >= fl_brk * a4:
+                                dec = True
+                        if allb and dec:
+                            fcont = True
+                        else:
+                            fblock = True
+                if fblock:
+                    continue
             a = ATR[tf, k]
             if not (a > 0 and eq > 0):
                 top = lv; tdir = d; tlots = -1.0      # as before: picked, supersedes, opens nothing
@@ -678,7 +750,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     continue
                 if lt > maxl:
                     lt = maxl
-            top = lv; tdir = d; tlots = lt
+            top = lv; tdir = d; tlots = lt; tcont = fcont
             break
         if rfired:
             if rev_once:                                # the faded lines are used up
@@ -728,6 +800,16 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     lt = maxl
                 st[top] = tdir; lots[top] = lt; ent[top] = price; topen[top] = k
                 sl[top] = price - tdir * disaster_mult * a; dsl[top] = sl[top]
+                tgt[top] = False
+                if tcont and fl_stop > 0 and KLA[3, k] > 0:   # §78 tight stop
+                    cap = fl_cap * KLA[3, k]
+                    ts = price - tdir * cap
+                    if fl_stop == 1 and M5K[k] > 0:
+                        kk = M5K[k] - tdir * fl_buf * pt
+                        dd = (price - kk) * tdir
+                        if dd > 0 and dd < cap:
+                            ts = kk
+                    sl[top] = ts; tsl[top] = ts; tgt[top] = True
                 tpv[top] = 0.0; kfl[top] = price + tdir * kl_floor * a; pend[top] = -1
                 pkH[top] = price; pkL[top] = price; be[top] = False
                 trades.append((top, tdir, k, -1, lt, 0.0, 9, eq))
@@ -737,6 +819,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                 continue
             d = st[lv]
             why = 1 if (be[lv] or sl[lv] != dsl[lv]) else 4
+            if tgt[lv] and not be[lv] and sl[lv] == tsl[lv]:
+                why = 13
             if d == 1:
                 if o[k] <= sl[lv] and not (topen[lv] == k):
                     px = o[k]
@@ -820,7 +904,8 @@ class Sim:
                roll_spread=0.0,
                kl=False, late_min=0, kl_min_i=0, kl_floor=1.0, kl_conf_tol=0.0, re_mode=0, re_scope=1,
                breach_lvltf=False, breach_buf=0.0, rev=False, rev_tol=0.25, rev_stop=1.0, rev_risk=1.0,
-               rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0)
+               rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0,
+               fl=False, fl_bars=9, fl_tol=0.05, fl_zone=1.0, fl_nc=2, fl_brk=0.3, fl_stop=1, fl_cap=0.5, fl_buf=20)
 
     def __init__(self, pair="XAUUSD", spread=0.30, risk=RISK_LIVE, lev=1000.0, disaster=8.0, m5=False,
                  contract=1.0, lotmin=0.1, lotstep=0.01, **switches):
@@ -856,6 +941,17 @@ class Sim:
             self._kl = keylevels(self.df, self.pair)
         return self._kl
 
+    def flarrays(self, cf):
+        """§78 flat-line arrays (built per flat-bar count / tolerance); placeholders while the switch is off."""
+        if not cf["fl"]:
+            return np.zeros((7, 4, 1), np.bool_), np.zeros((3, 1)), np.zeros(1)
+        key = (int(cf["fl_bars"]), float(cf["fl_tol"]))
+        if not hasattr(self, "_fl"):
+            self._fl = {}
+        if key not in self._fl:
+            self._fl[key] = flatarrays(self.df, None, key[0], key[1], self.pair)
+        return self._fl[key]
+
     def run(self, start, end, start_eq=100.0, **over):
         cf = {**self.cfg, **over}
         bad = set(over) - set(self.cfg)
@@ -879,7 +975,9 @@ class Sim:
                                    bool(cf["rev"]), float(cf["rev_tol"]), float(cf["rev_stop"]), float(cf["rev_risk"]),
                                    float(cf["rev_min_rr"]), int(cf["rev_min_lv"]), int(cf["rev_max_lv"]),
                                    bool(cf["rev_first"]), int(cf["rev_touch"]),
-                                   bool(cf["rev_once"]), float(cf["rev_newline"]))
+                                   bool(cf["rev_once"]), float(cf["rev_newline"]),
+                                   bool(cf["fl"]), *self.flarrays(cf), float(cf["fl_zone"]), int(cf["fl_nc"]),
+                                   float(cf["fl_brk"]), int(cf["fl_stop"]), float(cf["fl_cap"]), float(cf["fl_buf"]))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)

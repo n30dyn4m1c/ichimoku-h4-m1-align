@@ -9073,3 +9073,158 @@ Telegram). Not an experiment — no trading logic changed.
 - **Downtime alerts** are separate: healthchecks.io (see the README's VPS
   health check) now notifies by email and by Telegram through its own
   @HealthchecksBot, because a dead VPS cannot send its own alert.
+
+## 78. Flat-level continuation guard — a decisive H4 close before a continuation, then a tight stop
+
+**File:** `experimental-flat-level-guard-vps-ea.mq5`
+**Magic number:** `20260896`
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-02 (§75 key-level TP and
+the §77 Telegram copy included), copied whole. The live file was not touched.
+
+User report (2026-12-07): the key-level TP sits on the flat lines as wanted,
+but an H4 trade opened today with its TP on the D1 kijun above while the
+price was at a flat H4 kijun, an old TP area. The trade reversed and ran far
+the other way on the wide disaster stop (8 × ATR(H4)). The user asked for:
+
+- no continuation trade at such a level unless there was a clear, decisive
+  close beyond it, and preferably one more H4 bar to see how price reacts
+  (a timed delay);
+- a tight stop on a continuation that does open, at the M5 kijun or a set
+  length.
+
+### Why the live build let it through
+
+- The H4 tier's key levels are D1, W1 and MN1 only (a tier never targets
+  its own TF), so an H4 kijun at the entry is invisible to it.
+- The §75 re-entry lock only exists after a key-level exit, lives in memory
+  (a restart clears it) and is released by **one** line-TF close beyond the
+  line by any margin (`InpKLBreachBufATR = 0`).
+- Nothing else looks at where the entry sits against a level, and every
+  entry gets the 8 × ATR disaster stop until break-even arms.
+
+### What the EA does (`InpFLGuard`, on)
+
+1. **Flat line.** A tenkan, kijun, Span A or Span B of H4, D1, W1 or MN1
+   (from `InpKLMinTF` up, never below H4) whose values on its last
+   `InpFLFlatBars` (9; first 5, see below) closed bars lie within `InpFLFlatTolATR` (0.05) ×
+   ATR(its TF). Spans are read as the cloud under those bars, as in §75.
+2. **At the level.** The entry price is within `InpFLZoneATR` (1.0) ×
+   ATR(H4) of a flat line, on either side.
+3. **Blocked** unless the last `InpFLConfirmBars` (2) closed H4 bars all
+   closed beyond the line in the trade's direction, at least one of them by
+   `InpFLBreakATR` (0.3) × ATR(H4). Two bars is the "decisive close, then one
+   more H4 to see the reaction". H4 closes are used for D1, W1 and MN1 lines
+   too. It applies to every tier and both directions; a line ahead of the
+   entry (price still under the level) can never pass, since no H4 has
+   closed beyond it. One log line per H4 bar and side
+   (`… buy blocked at the flat H4 kijun …`), no alert.
+4. **Tight stop on a continuation that passes** (`InpFLStopMode`):
+   1 (default) the M5 kijun ± `InpFLStopBufPts` (20) points, used only if it
+   is behind the price and closer than `InpFLStopMaxATR` (0.5) × ATR(H4);
+   otherwise that cap. 2 = always the cap. 0 = the normal disaster stop. It
+   replaces the disaster stop at the order, is pushed out to the broker's
+   minimum distance if needed, and is never loosened: break-even and the
+   chandelier only tighten, and the disaster self-heal only runs when no
+   stop exists. Lots are unchanged (`RiskLots` still sizes on 2 × ATR(tier)).
+   On the H4 tier a failed continuation then loses at most a quarter of the
+   risk its lots are sized for; on M15–H1, 0.5 × ATR(H4) is roughly the sized
+   risk, against 8 × ATR(tier) before.
+5. The entry message names the line and the tight stop
+   (`…, continuation past the flat H4 kijun 4210.50, tight SL 4198.20`).
+
+Everything is read from the bars each minute, so a restart forgets
+nothing. Reversals (§75) are not affected: they are tried before this gate.
+`InpFLGuard = false` gives the parent's logic exactly.
+
+### Status
+
+- Passed `mq5check.py`. **Not compiled in MetaEditor, not run in the MT5
+  tester.**
+- Simulated with `vpssim.py` (new `fl*` switches, all off = unchanged) and
+  `utilities/vps-sim/flatguard_study.py`, on HistData XAUUSD M1 bid bars
+  2023-04-15 to 2026-11-13, constant $0.30 spread, no swaps or slippage.
+  The baseline is the live VPS build (§75 defaults) and reproduces the §75
+  fourth-revision figures exactly. Raw output:
+  `utilities/vps-sim/results/2026-12-07-flatguard/`. The data ends on
+  13 November, so the 7 December trade itself is not in it.
+
+### Simulation (2026-12-07)
+
+| Config, fixed 0.1 lot | 2023 | 2024 | 2025 | 2026 | 2023–26 PF | $/oz | Trades | Tight stops hit ($/oz) |
+|---|---|---|---|---|---|---|---|---|
+| live VPS (§75 defaults) | 1.01 | 1.10 | 1.44 | 1.73 | 1.43 | +7,986 | 4,784 | — |
+| **guard + M5-kijun stop, cap 0.5 ATR(H4) (EA default)** | 0.97 | 1.24 | 1.40 | 1.76 | **1.46** | +7,876 | 4,386 | 79 (−338) |
+| guard + fixed 0.5 ATR(H4) stop | 0.96 | 1.23 | 1.40 | 1.73 | 1.45 | +7,719 | 4,362 | 35 (−427) |
+| guard, normal disaster stop | 0.98 | 1.24 | 1.40 | 1.74 | 1.45 | +7,810 | 4,351 | — |
+| guard, one H4 close | 0.95 | 1.20 | 1.40 | 1.71 | 1.44 | +7,629 | 4,507 | 181 (−913) |
+| guard, three H4 closes | 0.97 | 1.25 | 1.42 | 1.77 | 1.47 | +8,009 | 4,330 | 39 (−135) |
+| guard, zone 0.5 ATR(H4) | 0.99 | 1.18 | 1.39 | 1.71 | 1.43 | +7,809 | 4,568 | 5 (−23) |
+| guard, zone 2 ATR(H4) | 1.06 | 1.15 | 1.40 | 1.73 | 1.44 | +7,357 | 4,473 | 454 (−2,380) |
+| guard, flat over 3 bars | 0.99 | 1.16 | 1.47 | 1.71 | 1.44 | +7,047 | 4,150 | 120 (−524) |
+| guard, flat over 9 bars | 0.96 | 1.24 | 1.46 | 1.84 | 1.50 | +8,559 | 4,478 | 28 (−101) |
+
+| Rolling accounts, live bands | $100: ruined / below start / median end | $1,000: ruined / below start / median end |
+|---|---|---|
+| live VPS | 22% / 47% / $142 | 1% / 38% / $7,917 |
+| **guard + M5-kijun stop (EA default)** | 25% / 40% / $576 | 3% / 31% / $16,636 |
+| guard + fixed 0.5 ATR(H4) stop | 26% / 41% / $476 | 3% / 31% / $16,159 |
+| guard, normal disaster stop | 25% / 40% / $555 | 1% / 31% / $16,636 |
+
+- **The guard is a small, mixed gain.** It removes about 400 of 4,784
+  trades (8%). PF rises 1.43 → 1.46, but $/oz falls slightly (−1.4%).
+  2024 improves a lot (1.10 → 1.24); 2023 and 2025 get slightly worse.
+- **The tight stop barely matters.** Only 79 continuations in 3.5 years
+  passed the guard and then hit the tight stop. With or without it the
+  figures are almost the same, and the cap (0.25–1.0 ATR) changes nothing.
+  It caps the loss of the case the user reported, which is rare.
+- **Rolling accounts:** fewer accounts end below their start (47% → 40%
+  from $100, 38% → 31% from $1,000) and the median end is higher, but
+  ruin is two or three accounts in 68 worse. With the tight stop off, ruin
+  from $1,000 stays at 1%.
+- **The second H4 close is worth having.** With one close, 181
+  continuations hit the tight stop (−913/oz) and PF is 1.44. With two it is
+  79 (−338) and 1.46; three is a little better again (1.47).
+- **Flat over 9 bars is the best row** (PF 1.50, +$8,559/oz, better than
+  live in 2024–2026). That was picked after seeing the table, so treat it
+  as the setting to try in the tester, not as proven.
+- The worst trend trade (−$260/oz) is the same in every row: the guard
+  does not catch it.
+
+### Default changed to 9 flat bars (same day)
+
+The tables above were run with the first default of 5 flat bars
+(`edge.md` and `roll.md` in the results folder too). The user asked whether 9
+is worth it; a sweep of `InpFLFlatBars` alone (`sweep.md`), fixed 0.1 lot:
+
+| Flat bars | 2023 | 2024 | 2025 | 2026 | PF | $/oz | Trades | Tight stops hit |
+|---|---|---|---|---|---|---|---|---|
+| live VPS (no guard) | 1.01 | 1.10 | 1.44 | 1.73 | 1.43 | +7,985 | 4,784 | — |
+| 3 | 0.99 | 1.16 | 1.47 | 1.71 | 1.44 | +7,046 | 4,150 | 120 |
+| 5 | 0.97 | 1.24 | 1.40 | 1.76 | 1.46 | +7,876 | 4,386 | 79 |
+| 7 | 0.96 | 1.26 | 1.44 | 1.80 | 1.49 | +8,337 | 4,452 | 35 |
+| 8 | 0.96 | 1.26 | 1.46 | 1.84 | 1.50 | +8,599 | 4,459 | 29 |
+| **9** | 0.96 | 1.24 | 1.46 | 1.84 | **1.50** | +8,558 | 4,478 | 28 |
+| 10 | 0.97 | 1.20 | 1.45 | 1.77 | 1.47 | +8,324 | 4,590 | 23 |
+| 11 | 0.97 | 1.22 | 1.46 | 1.78 | 1.48 | +8,443 | 4,606 | 23 |
+| 13 | 0.97 | 1.21 | 1.43 | 1.75 | 1.46 | +8,258 | 4,694 | 13 |
+| 15 | 1.00 | 1.21 | 1.43 | 1.74 | 1.46 | +8,316 | 4,714 | 3 |
+| 20 | 1.01 | 1.17 | 1.43 | 1.73 | 1.44 | +8,189 | 4,747 | 1 |
+
+At 9 bars: flatness tolerance 0.1 or 0.02 ATR, or three H4 closes, all give
+PF 1.50; without the tight stop 1.49.
+
+| Rolling accounts, live bands | $100: ruined / below start / median end | $1,000: ruined / below start / median end |
+|---|---|---|
+| live VPS | 22% / 47% / $142 | 1% / 38% / $7,917 |
+| 5 bars | 25% / 40% / $576 | 3% / 31% / $16,636 |
+| **9 bars (EA default)** | **22% / 34% / $733** | **1% / 26% / $15,900** |
+| 9 bars, no tight stop | 21% / 34% / $669 | 1% / 25% / $14,666 |
+
+- **A plateau, not a spike.** 7 to 11 bars all give PF 1.47–1.50. Shorter
+  counts call brief pauses flat and block good trades; longer ones rarely
+  fire and drift back to the live figures.
+- **At 9 bars the ruin rate is the live build's again** (the 5-bar default
+  was two or three accounts worse), with fewer accounts below their start.
+- 2023 is still slightly below live (0.96 against 1.01).
+- The user chose 9 (2026-12-07): `InpFLFlatBars = 9`, and `vpssim.py`'s
+  `fl_bars` default follows it. Still simulated only.
