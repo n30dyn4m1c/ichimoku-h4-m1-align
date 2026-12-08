@@ -9264,3 +9264,54 @@ off. Not an experiment: no trading logic changed.
   desktop build is unchanged, since Telegram is VPS-only (AGENTS.md
   difference 4).
 
+
+## 80. Conservative H1 + H4-only fork with a 0.01-lot floor
+
+**File:** `experiments/experimental-h1h4-conservative-vps-ea.mq5` (magic `20260897`)
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-08 (§75 key-level TP,
+robustness pack, Telegram with the §79 file fallback). The parent is unchanged.
+
+User request (2026-12-08): a conservative variant that trades only the H1 and
+H4 tiers, never sends less than 0.01 lot, and can run on the same account as
+the live build. Every deviation is marked `CONSERVATIVE` in the source.
+
+- **Entry tiers.** The entry scan runs from H4 down to `FIRST_ENTRY_TIER`
+  (`#define`, = 3 = H1) and stops there, so M30, M15 and M5 are never
+  evaluated for a trend entry or a §75 reversal. `TierMayOpen()` is checked
+  again in `RiskLots()`, `TryReversal()` and `OpenLevel()`, the only two
+  functions that send orders. `InpM5Tier` and the nine M5/M15/M30 risk-%
+  inputs are removed, so no `.set` file can switch a lower tier back on;
+  `InpRevMinTier` defaults to 3 and anything lower is ignored. State arrays,
+  exits and protection still cover all five levels, so a lower-tier position
+  under this magic (only possible if one is placed by hand) is managed to its
+  exit and superseded by an H1/H4 entry as in the parent. The H1 stand-in
+  bias keeps the parent's default (`InpH1BiasMaxTier` = M30), so it now
+  applies to no tier unless set to H1: the H1 tier needs H4 as in the live
+  build. The H4 tier keeps the D1 filter.
+- **0.01 floor.** `RiskLots()` is the parent's sizing (three equity regimes,
+  ATR × `InpRiskATRMult`, `InpFixedLots` fallback), then `ApplyMinLots()`:
+  round down to the volume step, raise to `MinTradeLots()` = max(0.01, broker
+  minimum) rounded **up** to the step, clip to the broker maximum. Volumes are
+  normalised to the step's decimals. `RiskLots()` returns 0 (do not trade)
+  only for a disabled tier, a broker maximum below the floor, or the optional
+  `InpMinLotMaxRiskPct` guard (default 0 = off): when the floor was forced up
+  from the risk size and 0.01 × the money per lot at the sizing distance is
+  more than that % of equity. Reversals take half the trend lots, then the
+  same floor.
+- **Margin.** `CapLotsToMargin()` still scales down to `InpMarginUsePct` % of
+  free margin, but when not even the floor fits it now returns false and the
+  trade is skipped. The parent sent the broker minimum regardless and let the
+  server reject it (and posted the failure to Telegram every minute). Chosen
+  because an order the margin cap forbids would either fail or leave no
+  margin against drawdown. Skips go to the journal only, at most once per
+  15 minutes per symbol. The risk-guard check runs before the supersede
+  closes, so a ruled-out H4 entry does not close a running H1; the margin
+  check runs after them, as in the parent, so their margin is freed first.
+- **Coexistence.** Magic `20260897`. The §75 first-touch globals are already
+  keyed by magic (`KL<magic>_…`), and every message starts with `[H1H4]`
+  (via `PCTime()`), so the two EAs can share an account and a Telegram chat.
+  The position comments are the parent's (`Exp Buy H1`, …); only the magic
+  tells the two apart in the terminal.
+- **Checks:** passes `mq5check.py` (stub extended with `MathCeil`,
+  `MathRound`, `MathPow`). Not simulated, not compiled in MetaEditor, not run
+  in the MT5 tester.
