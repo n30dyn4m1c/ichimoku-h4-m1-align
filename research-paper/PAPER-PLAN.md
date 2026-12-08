@@ -1,7 +1,7 @@
 # Paper & Submission Plan — Bottom-Up Multi-Timeframe Ichimoku Bias Stack
 
 **Version:** 1.1 · 2026-12-08 (target set to the Journal of Technical Analysis, user decision) · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
-**Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list). This plan is the primary deliverable named in SPECS.md.
+**Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list), `FREEZE.md` (S1/S2 hashes, R1 done 2026-12-08), `FORWARD-TEST-PROTOCOL.md` (pre-registration draft, rank-1 experiment). This plan is the primary deliverable named in SPECS.md.
 
 **How to read it.** Section 1 is the one-page summary. Sections 2 to 5 are the working detail, in the order you will need them. Section 6 lists what is unknown and checks the plan against SPECS.md. Appendix A is the claim-traceability table, Appendix B the repo inconsistencies the paper must not inherit, and Appendix C the literature to cite.
 
@@ -178,7 +178,7 @@ Limitations to state up front: one instrument for development; one broker; const
 ### 3.2 Re-run or new runs (ordered; P0 blocks submission)
 | ID | Run | Tool | Priority |
 |---|---|---|---|
-| R1 | Freeze S1 and S2: tag the commit; record file hashes | git | P0 |
+| R1 | Freeze S1 and S2: tag the commit; record file hashes | git | P0 — hashes done (`FREEZE.md`); tag pending merge |
 | R2 | S1 on gold 2010–2022, fixed 0.1 lot, per year and tier | `vpssim.py run --fixed-lot` (needs older HistData) | P0 |
 | R3 | Baselines B1–B5 (buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM or MA rule, random entry with same exits) on 2010–2026 | port each into the simulator `sim()` (README says other EAs need a port) | P0 |
 | R4 | Ablations listed as "must run" in 2.7 (H1 stand-in off, D1 off, cloud gate variants, top-down) at fixed lot, 2010–2026 | simulator flags plus small ports | P0 |
