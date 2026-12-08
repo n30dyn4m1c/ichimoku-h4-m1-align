@@ -9256,9 +9256,11 @@ off. Not an experiment: no trading logic changed.
 - **Checks:** passes `mq5check.py` (stub extended with the file-reading and
   string APIs it uses). Compiled on the VPS with MetaEditor 2026-12-08, 0
   errors and 0 warnings, and moved into place (backups
-  `*.bak-20261208-pretgfile`). The terminal was not restarted, so the running
-  EA is still the previous build until the next restart; the user paused
-  creating `telegram.txt` and left the chart profile as it is. The
+  `*.bak-20261208-pretgfile`), then, before any terminal restart, rolled
+  back at the user's request ("leave this feature till later"): the VPS's
+  `.mq5`/`.ex5` are the backups again, i.e. the build archived as
+  `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`. To deploy later:
+  compile the repo file on the VPS, create `telegram.txt`, restart. The
   desktop build is unchanged, since Telegram is VPS-only (AGENTS.md
   difference 4).
 
