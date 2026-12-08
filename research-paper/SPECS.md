@@ -21,13 +21,24 @@ You own the framing, structure, claims emphasis, success criteria refinement, jo
 - Keep the live VPS EA logic and deployment notes accurate; do not propose casual edits to production files.
 
 ## Assumptions & open questions
-(To be expanded explicitly by the model as it analyzes the repo.)
-- Exact live performance metrics and account history beyond repo notes and user reports.
-- Preferred target audience (pure academic vs. practitioner-oriented journal).
-- Available compute/data for additional rigorous backtests or robustness runs.
-- Any unpublished live equity curves, trade logs, or additional instruments beyond GOLDm#.
+Expanded 2026-12-08 after the repo review. Full detail is in `PAPER-PLAN.md` §6.
+- Exact live performance metrics and account history beyond repo notes and user reports. **Finding:** the repo holds no live statement; the only live figure is a user statement that the live balance was $100 on 2026-10-06 (notes §69). Live trading spans at least three code versions and a five-day outage (2026-09-18 to 09-23).
+- Preferred target audience (pure academic vs. practitioner-oriented journal). Still open; academic track recommended in the plan.
+- Available compute/data for additional rigorous backtests or robustness runs. HistData downloads have been blocked from the cloud sandbox before; MT5 tester runs happen only on the author's machine.
+- Any unpublished live equity curves, trade logs, or additional instruments beyond GOLDm#. Also unknown: whether the MT5 tester reports behind notes §47, §48, §50 and §54 were kept.
+- No result in the repo is truly out of sample: all design choices were judged on 2023–2026 gold. MT5 real-tick reference runs exist only for 2024, 2025 and 2026 to 09-19.
+- The current live EA includes the §75 key-level TP, deployed 2026-12-02, which has never been run in the MT5 tester.
+- Several README statements differ from the code (listed in `PAPER-PLAN.md` Appendix B); the code is authoritative.
+
+## Evidence policy (added 2026-12-08)
+- Tag every figure with its source: **[MT5]** author's Strategy Tester run, **[SIM]** `utilities/vps-sim` simulator, **[USER]** user report without an artifact. Cite the notes section (§NN) or file.
+- The paper studies frozen versions: **S1** = live logic as of 2026-09-23 (`archives/ichimoku-h4-m1-vps-ea-archived20261201.mq5`), **S2** = S1 plus the §75 key-level TP (current live logic). Headline claims rest on S1.
+- Fixed-lot metrics (profit factor, $/oz per trade, with confidence intervals) are primary. Compounded-account results are reported only as distributions over rolling start dates, never as a single path.
+- Any result on 2023–2026 gold is labelled in-sample/development data.
 
 ## Output / structure requirements
+The primary deliverable is `research-paper/PAPER-PLAN.md`.
+
 Structure every major deliverable as:
 1. Executive summary
 2. Recommended paper outline with section-by-section guidance and key claims
