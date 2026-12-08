@@ -378,7 +378,9 @@ The live terminal runs on an Ubuntu VPS under Wine, set up like this:
   /profile:ichimoku-live` on `DISPLAY=:1` so it can update itself, confirm
   `terminal64.exe` has a new date, then `pkill` it and `sudo systemctl start
   mt5`.
-- **The launcher (`tools/mt5-run.sh`), the fix for both loops.** The
+- **The launcher (`tools/mt5-run.sh`), the fix for both loops.** Installed
+  on the VPS 2026-12-08, after the second loop had come back (NRestarts
+  2,900+, an updater-launched `/skipupdate` terminal trading on). The
   service runs this wrapper instead of `terminal64.exe`. It starts MT5 only
   when no terminal or LiveUpdate helper is running. When the terminal exits,
   it waits 3 minutes for an updater to relaunch it before starting one
@@ -395,7 +397,7 @@ The live terminal runs on an Ubuntu VPS under Wine, set up like this:
     | sudo tee /etc/systemd/system/mt5.service.d/override.conf
   sudo systemctl daemon-reload
   sudo systemctl restart mt5   # restarts the terminal: pick a quiet moment
-  journalctl -u mt5 | grep mt5-run   # -> "no terminal running, starting MT5"
+  journalctl -u mt5 | grep 'mt5-run: '   # -> "no terminal running, starting MT5"
   ```
 
   The wrapper's `/portable /profile:ichimoku-live` arguments match the live
