@@ -1,6 +1,6 @@
 # Paper & Submission Plan — Bottom-Up Multi-Timeframe Ichimoku Bias Stack
 
-**Version:** 1.0 · 2026-12-08 · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
+**Version:** 1.1 · 2026-12-08 (target set to the Journal of Technical Analysis, user decision) · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
 **Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list). This plan is the primary deliverable named in SPECS.md.
 
 **How to read it.** Section 1 is the one-page summary. Sections 2 to 5 are the working detail, in the order you will need them. Section 6 lists what is unknown and checks the plan against SPECS.md. Appendix A is the claim-traceability table, Appendix B the repo inconsistencies the paper must not inherit, and Appendix C the literature to cite.
@@ -30,9 +30,9 @@
 
 The paper's headline claims rest on S1. S2 goes in a clearly labelled extension section, or a follow-on paper.
 
-**Recommended venue path** (section 5): post a preprint on SSRN, then submit to an academic journal with a computational focus (*Computational Economics* first, *International Journal of Finance & Economics* second, *Journal of Risk and Financial Management* as the open-access fallback). If you prefer speed, no fees and a practitioner readership, the CMT Association's *Journal of Technical Analysis* is the realistic alternative. That choice is yours (open question Q1).
+**Venue (decided 2026-12-08 by the author): the CMT Association's *Journal of Technical Analysis* (JTA).** Practitioner readership, double-blind review, rolling submissions, no fee, 4 to 20 pages with statistical supplements encouraged. Its rules shape the plan: tests over at least one full market cycle, generally at least 30 signals, an anonymized manuscript, a link to the CMT Body of Knowledge, and recent data (see 5.1). Academic journals stay as fallbacks if JTA declines (section 5.1). Do not post an SSRN preprint before JTA's decision unless JTA confirms that a research white paper does not count as prior publication (its page says such papers are eligible; confirm).
 
-**Realistic timeline:** submission-ready around the end of April 2027, about 5 months, if the out-of-sample and baseline runs in section 3 go as planned. A 6-month forward record (to June 2027) can be added during revision.
+**Realistic timeline:** submission-ready around mid-March 2027, about 14 weeks, if the out-of-sample and baseline runs in section 3 go as planned. The 20-page limit means the main text carries the core result and the rest goes in the statistical supplement.
 
 ---
 
@@ -40,7 +40,9 @@ The paper's headline claims rest on S1. S2 goes in a clearly labelled extension 
 
 Working title: **"Bottom-Up Multi-Timeframe Ichimoku Alignment in Intraday Gold: Signal Edge, Regime Dependence and the Dominance of Position Sizing"**
 
-Target length: 8,000 to 10,000 words plus an online appendix (academic track), or 12 to 20 pages (JTA track).
+Target length: **at most 20 pages** for JTA, aiming for 15 to 18, plus a statistical supplement. Page budget: introduction and literature 2; rule specification 4; evolution and ablations 2.5; out-of-sample, costs and regimes 4; sizing 2.5; live implementation, limitations and conclusion 2.
+
+**JTA framing.** Write for a practitioner with a CMT background: use chart figures to show a chain aligning and a tier opening, explain each design choice as a trading idea first and a statistic second, and tie the method to CMT Body of Knowledge topics (Ichimoku, multi-timeframe analysis, trend following, risk management and position sizing, system testing). Keep the statistics in the main text to confidence intervals, a block bootstrap and one multiple-testing adjustment; put the deflated Sharpe ratio, SPA and PBO details in the supplement. JTA asks that charts and tables support the text rather than carry the argument.
 
 ### 2.1 Abstract (write last)
 Four sentences: the rule; the data (XAUUSD M1 2010 to 2026 plus MT5 real ticks 2024 to 2026 plus forward test); the main findings stated as fixed-lot profit factors with confidence intervals and regime split; the sizing result. **No compounded dollar figures in the abstract.**
@@ -228,18 +230,28 @@ Do not spend time on: new tiers (M1/M2 scalping, §39–§45 already negative or
 ## 5. Journal submission plan
 
 ### 5.1 Ranked venues
+**Primary target (author's choice, 2026-12-08): P1, the Journal of Technical Analysis.** The academic journals below are fallbacks, in order, if JTA declines.
+
+JTA requirements to meet (from its submission page, checked 2026-12-08):
+- Tests over at least one full market cycle and generally at least 30 signals. The trade counts per tier are in the hundreds to thousands, so the signal count is met; "full market cycle" is the reason the 2010 to 2022 gold run (R2), which covers a full bear and bull cycle, is now essential.
+- "Test data must end no later than one year before the submission deadline" — read literally, the data must end within a year of submission, i.e. be recent. Ask the editor to confirm the meaning before submitting.
+- 4 to 20 pages; statistical supplements encouraged; charts and tables support the text.
+- Fully anonymized: no names, repo URLs, broker account details, or acknowledgements in the text, footnotes or supplement. Cite the code as "available from the author" or via an anonymized mirror during review, and restore the public repo link on acceptance.
+- Work already published commercially is not eligible; research white papers are. Do not publish the plan or results on commercial sites before the decision.
+- Authors keep copyright and sign a waiver. Submit through the CMT Association's Submittable page (free account).
+
 | Rank | Venue | Fit | Notes to verify before submitting |
 |---|---|---|---|
-| A1 | ***Computational Economics*** (Springer) | Published an Ichimoku trading-rule study (Che-Ngoc et al. 2023); values simulation and computational method, which matches C5 | Check scope page, word limits, APC for open access (optional) |
+| A1 (fallback) | ***Computational Economics*** (Springer) | Published an Ichimoku trading-rule study (Che-Ngoc et al. 2023); values simulation and computational method, which matches C5 | Check scope page, word limits, APC for open access (optional) |
 | A2 | ***International Journal of Finance & Economics*** (Wiley) | Published Deng et al. (2021), the main Ichimoku precedent | Higher bar on economic contribution; the regime and sizing sections carry it |
 | A3 | ***Journal of Risk and Financial Management*** (MDPI, open access) | Broad scope, fast review, has run technical-analysis special issues | APC CHF 1,600 per accepted paper (MDPI page, checked 2026-12-08). Fast, but lower prestige |
 | A4 (stretch) | *Journal of International Financial Markets, Institutions & Money*; *Finance Research Letters*; *Quantitative Finance* | Intraday precious-metal rules appeared in JIFMIM (Batten et al. 2018) | High desk-reject risk for a single-asset EA paper without strong OOS |
-| P1 | ***Journal of Technical Analysis*** (CMT Association) | Practitioner, double-blind, rolling deadlines, no fee; 4–20 pages; wants at least one full market cycle and ≥ 30 signals; anonymized manuscript | Its page says test data must end no later than one year before the deadline; confirm the exact meaning with the editor |
+| **P1 (primary)** | ***Journal of Technical Analysis*** (CMT Association) | Practitioner, double-blind, rolling deadlines, no fee; 4–20 pages; wants at least one full market cycle and ≥ 30 signals; anonymized manuscript | Its page says test data must end no later than one year before the deadline; confirm the exact meaning with the editor |
 | P2 | *IFTA Journal* | Practitioner; the 2028 edition's call is released in 2027 | Read the call and style guide when released |
 | S1 | ***Journal of Open Source Software*** (companion) | For the simulator and validation harness, not the trading result | Repo must be public > 6 months (it has been since 2026-04-21), and single-author projects need tests and CI |
 | Pre | SSRN, then arXiv q-fin.TR | Establishes priority, gets feedback | arXiv may require an endorsement for a first submission in that category |
 
-**Do not submit the same paper to an academic journal and JTA.** Pick one track (Q1). A JOSS software paper is a separate, compatible publication.
+**Do not submit the same paper to an academic journal and JTA at the same time.** JTA first; move to A1 only after a JTA rejection, revising to academic length and adding the full statistics to the main text. A JOSS software paper is a separate, compatible publication. The CMT Association's Charles H. Dow Award has run in past years; check whether a 2027 round is open and whether a JTA submission can also be entered.
 
 ### 5.2 Expected reviewer objections and the answer to each
 | Objection | Answer the paper must contain |
@@ -265,7 +277,7 @@ Do not spend time on: new tiers (M1/M2 scalping, §39–§45 already negative or
 - [ ] AI-assistance disclosure (most journals now require one; the repo's development used AI assistance)
 - [ ] Anonymized version (JTA and most double-blind journals): remove repo links and names, or use an anonymized mirror
 - [ ] Cover letter naming the contribution, the out-of-sample design and the open code
-- [ ] Preprint posted
+- [ ] No preprint before JTA's decision, unless the editor confirms it is allowed
 
 ### 5.4 Timeline (from 2026-12-08)
 | Weeks | Dates (approx.) | Work |
@@ -274,12 +286,12 @@ Do not spend time on: new tiers (M1/M2 scalping, §39–§45 already negative or
 | 2–6 | Dec 15 – Jan 18 | Data download 2010–2022 and cross-asset; baselines and ablations ports (R2–R4); cost and swap model (R5) |
 | 7–9 | Jan 19 – Feb 8 | Statistical pack (R6); regime analysis; variant census (E7) |
 | 8–11 | Jan 26 – Feb 22 | MT5 real-tick confirmations on the author's machine (R7) |
-| 12–16 | Feb 23 – Mar 29 | Write sections 2.4–2.10; figures; online appendix |
-| 17–19 | Mar 30 – Apr 19 | Internal review against section 5.2; replication package; preprint |
-| 20 | about Apr 26, 2027 | Submit |
-| — | to Jun 2027 | Forward test reaches 6 months; add in revision |
+| 10–13 | Feb 9 – Mar 8 | Write sections 2.4–2.10 to the 20-page budget; chart figures; statistical supplement |
+| 14 | Mar 9–15 | Internal review against section 5.2; anonymize; confirm the data-recency rule and preprint policy with the JTA editor |
+| 15 | about Mar 16, 2027 | Submit on Submittable |
+| — | to Jun 2027 | Forward test reaches 6 months; add it if the editor asks for revisions |
 
-Review cycles at these journals typically take 3 to 9 months; plan one major revision.
+JTA assigns papers to the next issue not already under review, so the publication date depends on its issue calendar; ask the editor when submitting.
 
 ### 5.5 Risks and mitigations
 | Risk | Mitigation |
@@ -296,14 +308,14 @@ Review cycles at these journals typically take 3 to 9 months; plan one major rev
 ## 6. Assumptions, open questions and self-check
 
 ### 6.1 Assumptions made in this plan
-1. The author wants an academic paper with practitioner value; the venue track is still open (Q1).
+1. Target venue is the Journal of Technical Analysis (author's decision, 2026-12-08); academic journals are fallbacks.
 2. The author can run the MT5 tester for the R7 confirmations and can download HistData on their own machine.
 3. The system studied is frozen; the live EA may keep evolving, but the paper does not follow it.
 4. HistData has XAUUSD M1 for 2010–2022 in the same format `download.py` handles (to be checked).
 5. XM Micro charges no commission on `GOLDm#` (spread only).
 
 ### 6.2 Open questions for the author
-- **Q1.** Academic journal track or practitioner (JTA) track?
+- **Q1.** ~~Academic or practitioner track?~~ Decided 2026-12-08: JTA.
 - **Q2.** Will you share the live MT5 account history (statement export) since the first live deploy, and the list of deploy dates?
 - **Q3.** Do you still have the MT5 tester report files behind §47, §48, §50, §54?
 - **Q4.** Should the paper name the broker (XM) and the account type, or describe them generically?
@@ -321,7 +333,7 @@ No live trade log; no MT5 runs for 2023 or earlier; no MT5 run of S2; no ablatio
 | Methodology, evolution and claims precise and traceable | Yes; claims table and code line references; README errors listed | §2.4, §2.5, App. A, App. B |
 | Overfitting, costs, regimes, statistics, OOS and live evidence handled | Yes | §2.6–2.10, §3.4 |
 | Future experiments prioritised and feasible | Yes | §4 |
-| Realistic journal plan with reviewer objections | Yes; venue facts checked 2026-12-08, items to verify flagged | §5 |
+| Realistic journal plan with reviewer objections | Yes; JTA chosen, its rules built into §2 and §5; items to verify flagged | §5 |
 | Assumptions, uncertainties and missing data explicit | Yes | §6.1–6.3 |
 | Progressive disclosure, reusable across sessions | Yes; summary first, appendices last; TODO.md tracks state | whole document |
 | No invented metrics | Yes; every number carries a source tag; the one derived figure (break-even cost) is marked "recompute" | whole document |

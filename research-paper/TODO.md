@@ -21,12 +21,18 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [x] Confirm the plan is self-contained for reuse across sessions.
 
 ## Next: decisions needed from the author
-- [ ] Q1 Choose the track: academic journal (recommended: Computational Economics) or practitioner (Journal of Technical Analysis).
+- [x] Q1 Track chosen 2026-12-08: Journal of Technical Analysis (CMT Association). Academic journals are fallbacks.
 - [ ] Q2 Share the live MT5 account history export and the list of deploy dates.
 - [ ] Q3 Locate the MT5 tester reports behind notes §47, §48, §50, §54.
 - [ ] Q4–Q7 Broker naming, co-author, swap/commission rates, demo account for the forward test.
 
-## Next: execution (P0 blocks submission)
+## Next: JTA-specific
+- [ ] Ask the JTA editor: meaning of "test data must end no later than one year before the deadline"; whether an SSRN preprint counts as prior publication; the next issue's closing date.
+- [ ] Map the paper's methods to CMT Body of Knowledge topics for the introduction.
+- [ ] Prepare an anonymized version (no names, repo links, broker account details) and an anonymized code mirror for reviewers.
+- [ ] Check whether a 2027 Charles H. Dow Award round is open.
+
+## Next: execution (P0 blocks submission; target submit about 2027-03-16)
 - [ ] R1 Freeze S1 and S2 with a git tag; record file hashes.
 - [ ] Write and post the pre-registered forward-test protocol (PAPER-PLAN §4, rank 1) before forward data accrue.
 - [ ] R2 Run S1 on gold 2010–2022 at a fixed lot (check HistData coverage first).

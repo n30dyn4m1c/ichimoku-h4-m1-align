@@ -23,7 +23,7 @@ You own the framing, structure, claims emphasis, success criteria refinement, jo
 ## Assumptions & open questions
 Expanded 2026-12-08 after the repo review. Full detail is in `PAPER-PLAN.md` §6.
 - Exact live performance metrics and account history beyond repo notes and user reports. **Finding:** the repo holds no live statement; the only live figure is a user statement that the live balance was $100 on 2026-10-06 (notes §69). Live trading spans at least three code versions and a five-day outage (2026-09-18 to 09-23).
-- Preferred target audience (pure academic vs. practitioner-oriented journal). Still open; academic track recommended in the plan.
+- Preferred target audience: **decided 2026-12-08 — practitioner, the CMT Association's Journal of Technical Analysis** (4–20 pages, double-blind, anonymized, at least one full market cycle and about 30+ signals). Academic journals are fallbacks.
 - Available compute/data for additional rigorous backtests or robustness runs. HistData downloads have been blocked from the cloud sandbox before; MT5 tester runs happen only on the author's machine.
 - Any unpublished live equity curves, trade logs, or additional instruments beyond GOLDm#. Also unknown: whether the MT5 tester reports behind notes §47, §48, §50 and §54 were kept.
 - No result in the repo is truly out of sample: all design choices were judged on 2023–2026 gold. MT5 real-tick reference runs exist only for 2024, 2025 and 2026 to 09-19.
