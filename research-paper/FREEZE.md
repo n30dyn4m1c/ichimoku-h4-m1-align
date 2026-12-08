@@ -3,7 +3,7 @@
 **Recorded:** 2026-12-08, against `master` at `eb68f53` (2026-12-08T17:30:19+10:00).
 **Plan reference:** `PAPER-PLAN.md` §1 ("Which system to write about") and run R1 in §3.2.
 
-The paper studies two frozen versions of the live VPS EA. From this date on, the files below are never edited. The live EA may keep changing; the paper does not follow it. Any result in the paper names S1 or S2 and must come from exactly these bytes.
+Two versions of the live VPS EA are frozen. The first paper studies S1 only (scope narrowed to one concept on 2026-12-08); S2 stays frozen for the key-level paper in `FUTURE-PAPERS.md` B. From this date on, the files below are never edited. The live EA may keep changing; the paper does not follow it. Any result in the paper names S1 or S2 and must come from exactly these bytes.
 
 ## 1. The frozen systems
 

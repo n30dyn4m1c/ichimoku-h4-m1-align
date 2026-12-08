@@ -20,9 +20,12 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [x] Update SPECS.md and this TODO.md with any refinements discovered during analysis.
 - [x] Confirm the plan is self-contained for reuse across sessions.
 
+## Scope
+- [x] Narrow the first paper to one concept, the bottom-up alignment (author's decision, 2026-12-08). Out-of-scope ideas moved to `FUTURE-PAPERS.md`; PAPER-PLAN v1.2, SPECS, the forward-test draft and FREEZE updated to match.
+
 ## Next: decisions needed from the author
 - [x] Q1 Track chosen 2026-12-08: Journal of Technical Analysis (CMT Association). Academic journals are fallbacks.
-- [ ] Q2 Share the live MT5 account history export and the list of deploy dates.
+- [ ] Q2 Share the live MT5 account history export and the list of deploy dates. (Now for future paper C, not the first paper; export it soon.)
 - [ ] Q3 Locate the MT5 tester reports behind notes §47, §48, §50, §54.
 - [ ] Q4–Q7 Broker naming, co-author, swap/commission rates, demo account for the forward test.
 
@@ -37,16 +40,20 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] R1b Create the `paper-freeze-2026-12-08` tag on the merge commit once `FREEZE.md` is on `master` (FREEZE.md §4; author or a session asked to).
 - [x] Draft the pre-registered forward-test protocol (`FORWARD-TEST-PROTOCOL.md`, 2026-12-08).
 - [ ] Author approves the protocol (or edits §3/§7 now), merges it: the merge date is the registration date. Decide on an OSF copy.
-- [ ] Set up demo accounts D1 (S1) and D2 (S2) per protocol §3 (needs Q7); fill in protocol §9; start t0.
+- [ ] Set up demo accounts D1 (S1, this paper) and D2 (S2, future paper B) per protocol §3 (needs Q7); fill in protocol §9; start t0. Start D2 with D1 even though S2 is out of scope: its forward data can't be collected later.
 - [ ] Weekly: export each arm's history, commit SHA-256 lines to `forward-test/LOG.md`.
 - [ ] R2 Run S1 on gold 2010–2022 at a fixed lot (check HistData coverage first).
+- [ ] R4 top-down vs bottom-up head-to-head first: it is now the paper's main result.
 - [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
-- [ ] R4 Run the missing ablations: H1 stand-in off, D1 filter off, cloud-gate variants, top-down vs bottom-up.
-- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread.
+- [ ] R4 Run the other missing ablations: H1 stand-in off, D1 filter off, cloud-gate variants.
+- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread. (Costs stay in scope: they decide whether the signal has a net edge.)
 - [ ] R6 Statistical pack: block bootstrap, deflated Sharpe, SPA/Reality Check, PBO, placebos.
 - [ ] E7 Build the variant census (every experiment, data used, verdict) for the multiple-testing disclosure.
-- [ ] R7 MT5 real-tick confirmations of headline rows (author's machine).
-- [ ] R8–R13 Cross-asset, second data feed, live shortfall, forward log, S2 in MT5, Ichimoku period sensitivity.
+- [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Sizing rows moved to FUTURE-PAPERS A.
+- [ ] R8, R9, R11, R13 Cross-asset, second data feed, forward log, Ichimoku period sensitivity. (R10 live shortfall and R12 S2 in MT5 moved to FUTURE-PAPERS C and B.)
+
+## Later papers (see `FUTURE-PAPERS.md`)
+- [ ] A sizing and survival; B key-level exit (S2); C live implementation; D conservative H1+H4; E multi-asset portfolio; F kumo-dwell kihon breakout; G JOSS software paper. Nothing here before the first paper is submitted, except collecting time-sensitive data (FUTURE-PAPERS "Time-sensitive").
 
 ## Discovered during review (docs, not production code)
 - [ ] README "Cloud bias gate" and the `CheckAlign` offset table disagree with the code (PAPER-PLAN Appendix B). Fix the docs in a separate change if the author wants; never edit the live EA for this.

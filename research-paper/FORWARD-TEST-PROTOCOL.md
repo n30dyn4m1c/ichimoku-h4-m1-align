@@ -2,6 +2,7 @@
 
 **Status:** DRAFT, written 2026-12-08. It becomes the pre-registration when the author approves it and it is merged to `master`; the merge commit's date is the registration date. Nothing below may be changed after that except through a dated amendment in §10, made before the data it affects exist.
 **Plan reference:** `PAPER-PLAN.md` §4 rank 1 and run R11. **Systems:** S1 and S2 exactly as fixed in `FREEZE.md`.
+**Scope note (2026-12-08, before approval):** the first paper studies S1 only (one concept, the bottom-up alignment). Arm F1 and hypotheses H1–H3 serve it. Arm F2 with H4, and arm L, are kept and run at the same time, but they serve the later papers B and C in `FUTURE-PAPERS.md`.
 
 ## 1. Why this test exists
 
@@ -11,9 +12,9 @@ Every result in the repo was developed and judged on 2023–2026 gold (PAPER-PLA
 
 | Arm | System | Account | Sizing | Role in the paper |
 |---|---|---|---|---|
-| **F1** | S1 | Demo account D1 | Fixed lot (§3) | Primary: out-of-sample signal edge of the core system |
-| **F2** | S2 | Demo account D2 | Fixed lot (§3) | Secondary: does the §75 key-level exit add edge out of sample |
-| **L** | S2 as deployed on the VPS | The author's live account | Live equity-percentage bands | Implementation evidence only: fills, slippage, outages. **No hypothesis is tested on L.** |
+| **F1** | S1 | Demo account D1 | Fixed lot (§3) | Primary, first paper: out-of-sample signal edge of the core system |
+| **F2** | S2 | Demo account D2 | Fixed lot (§3) | Later paper B (`FUTURE-PAPERS.md`): does the §75 key-level exit add edge out of sample |
+| **L** | S2 as deployed on the VPS | The author's live account | Live equity-percentage bands | Later paper C (`FUTURE-PAPERS.md`): implementation evidence only — fills, slippage, outages. **No hypothesis is tested on L.** |
 
 - F1 and F2 run on two separate demo accounts, at the same broker and account type as the live account (XM Ultra Low Micro, symbol `GOLDm#`), so spreads and contract specifications match the live trading.
 - S1 and S2 both use magic `20260858`. They must never share an account with each other or with the live EA.
@@ -72,7 +73,7 @@ Significance level 5%, one-sided where a direction is stated. Confidence interva
 | H3 | In F1, the high tiers earn more per trade than the low tiers (Appendix A claim A3) | mean per-ounce P&L per trade, H1+H4 minus M15+M30 | bootstrap one-sided test of difference > 0 (weeks resampled, both groups together) |
 | H4 | S2 adds edge over S1 out of sample | mean weekly per-ounce net P&L, F2 minus F1 (paired by week) | bootstrap one-sided test of mean difference > 0 |
 
-H1 is the single confirmatory hypothesis. H2–H4 are secondary and are reported with Holm's correction across the three. No other hypothesis may be called "pre-registered" in the paper.
+H1 is the single confirmatory hypothesis. H2 and H3 are secondary and are reported in the first paper with Holm's correction across the two. H4 belongs to the key-level paper (`FUTURE-PAPERS.md` B), where it is that paper's primary pre-registered hypothesis. No other hypothesis may be called "pre-registered" in the paper.
 
 **Descriptive outputs (no test):** trade count, win rate, payoff ratio, per-tier tables, maximum drawdown in $/oz, average spread at entry, the share of F2 exits that were key-level TPs and the per-ounce P&L of F2's reversal trades, and for L the slippage per fill and any missed or failed orders. For each arm the frozen simulator (`FREEZE.md` §2) is run on the same weeks with `--fixed-lot` (F1) and the result is reported next to the demo result, as a forward check of the simulator.
 
