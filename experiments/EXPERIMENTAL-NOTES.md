@@ -9323,5 +9323,45 @@ the live build. Every deviation is marked `CONSERVATIVE` in the source.
   live build's M1-to-tier stack. Untested: the §50 per-tier results were all
   run with the M1 gate.
 - **Checks:** passes `mq5check.py` (stub extended with `MathCeil`,
-  `MathRound`, `MathPow`). Not simulated, not compiled in MetaEditor, not run
-  in the MT5 tester.
+  `MathRound`, `MathPow`). Simulated (below); not compiled in MetaEditor, not
+  run in the MT5 tester.
+
+### Simulation: M1 gate vs chain from M5 (2026-12-08)
+
+`utilities/vps-sim/conservative_study.py`, tables in
+`utilities/vps-sim/results/2026-12-08-conservative/`. `vpssim.py` gained three
+switches, all off = the live build (calibration output unchanged): `min_lv`
+(lowest tier that may open, 3 = H1), `chain_base` (1 = chain from M5) and
+`margin_skip` (skip when not even the minimum lot fits 80% of free margin).
+All runs on the §75 defaults, 2023-04-15 .. 2026-11-13, 0.30 spread, no swaps
+or slippage. Screening only.
+
+| Fixed lot, PF per oz (trades) | 2023 | 2024 | 2025 | 2026 | 2023-26 | $/oz | $/oz per trade |
+|---|---|---|---|---|---|---|---|
+| live VPS (M15-H4, chain from M1) | 0.96 (863) | 1.10 (1358) | 1.44 (1602) | 1.73 (985) | 1.42 | +7,900 | +1.65 |
+| conservative H1+H4, chain from M1 | 1.29 (206) | 1.37 (299) | 1.96 (322) | 2.04 (184) | **1.96** | +3,772 | +3.93 |
+| conservative H1+H4, chain from M5 | 0.92 (254) | 1.42 (354) | 1.78 (366) | 1.91 (217) | 1.74 | +3,632 | +3.21 |
+
+Per tier, chain from M1 → from M5: H1 PF 1.63 → 1.48 (749 → 906 trades,
+$/oz +1,568 → +1,531), H4 PF 2.66 → 2.22 (187 → 199, +1,945 → +1,766).
+Kumo-touch exits (the losing exit) 106 → 142, −$3,474 → −$4,268 per oz.
+
+Rolling 12-month starts from $100 (135 starts, every 7 days): ruined 18% with
+the M1 gate against 45% without; below $100 after a year 22% against 46%;
+median end $369 against $180. The live build: 25% ruined, 48% below start.
+
+- **Dropping the M1 gate is worse.** It adds about 18% more H1/H4 trades,
+  but the extra trades lose: total $/oz falls slightly while PF falls from
+  1.96 to 1.74, and both tiers get worse. Only 2024 is a little better (1.42
+  against 1.37); 2023 turns from profit to loss (0.92 against 1.29).
+- **The H1+H4-only cut itself looks good** at a fixed lot: PF 1.96 against
+  the live 1.42, better every year, with a fifth of the trades. It compounds
+  more slowly from $100.
+- **The 0.01 floor never binds here:** at $100 the H1/H4 risk % already gives
+  more than 0.1 lot (1 lot = 1 oz in the simulator), so the 0.1 and 0.01
+  minimum-lot tables are identical for the conservative configs, and the
+  margin skip never triggers at 1:1000 leverage. On XM's GOLDm# the broker
+  minimum is 0.1, so the EA's effective floor there is 0.1, not 0.01.
+- Compounded single-year results are strongly path-dependent (the simulator
+  already misses MT5's 2026 compounded path, notes §69); the fixed-lot edge
+  and the rolling ruin rate are the more reliable readings.
