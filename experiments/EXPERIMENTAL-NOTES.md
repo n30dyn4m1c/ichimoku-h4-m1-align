@@ -9228,3 +9228,33 @@ PF 1.50; without the tight stop 1.49.
 - 2023 is still slightly below live (0.96 against 1.01).
 - The user chose 9 (2026-12-07): `InpFLFlatBars = 9`, and `vpssim.py`'s
   `fl_bars` default follows it. Still simulated only.
+
+## 79. Telegram settings file fallback — VPS build only
+
+**File:** `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`)
+**Archived:** `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`
+
+User instruction (2026-12-08), after the §77 messages had stopped for days.
+The token and chat id had never been written to the `ichimoku-live` chart
+profile (`chart01.chr`): MT5 saves chart inputs only on a clean exit or a
+profile save, and the terminal had been restarted abruptly, including by
+the updater-relaunch loop that `tools/mt5-run.sh` fixed the same day. With
+the inputs empty, `Telegram()` returned silently, so nothing showed it was
+off. Not an experiment: no trading logic changed.
+
+- **Fallback:** `LoadTelegramConfig()`, called from `OnInit()`, takes each
+  value from its input and, only when that is empty, from
+  `MQL5/Files/telegram.txt` (ANSI text, `token=…` and `chat_id=…` lines,
+  `chatid` also accepted, blank lines and `#` comments ignored, spaces
+  trimmed). An input that is set wins. `Telegram()` now uses the resolved
+  `tgToken` / `tgChat` globals.
+- **Visibility:** `OnInit()` always logs `Telegram: ON (token from …, chat id
+  from …)` or `Telegram: OFF - no token, no chat id. Set …`, never the values
+  themselves. Successful sends are still not logged; failures are, as before.
+- **Secrets:** the file lives only on the VPS, in the terminal's
+  `MQL5/Files`. The repo is public, so it is never committed.
+- **Checks:** passes `mq5check.py` (stub extended with the file-reading and
+  string APIs it uses). Not yet compiled with MetaEditor or deployed; the
+  desktop build is unchanged, since Telegram is VPS-only (AGENTS.md
+  difference 4).
+

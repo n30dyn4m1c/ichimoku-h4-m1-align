@@ -21,6 +21,16 @@ VPS build posts a copy of every alert to a Telegram chat.
 Both builds carry their own magic number, so they can run on the same account
 — even the same symbol — without touching each other's positions.
 
+> ### 📄 Telegram settings file fallback — VPS build (added 2026-12-08)
+>
+> If `InpTelegramToken` or `InpTelegramChatId` is empty, the VPS build now
+> reads it from `MQL5/Files/telegram.txt` on the VPS (`token=…` and
+> `chat_id=…` lines), so a chart profile that loses its inputs no longer
+> switches Telegram off silently, which is what happened between 2026-12-02
+> and 12-08. It also logs `Telegram: ON (…)` or `Telegram: OFF - …` at every
+> start. Trading logic is unchanged. Not yet compiled or deployed. Pre-change
+> file: `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`; notes §79.
+>
 > ### 📨 Telegram alerts — VPS build (added 2026-12-02)
 >
 > The VPS build now posts every alert the desktop build pops up (entries,
@@ -228,7 +238,22 @@ always-on box:
      `"chat":{"id": …}` (a group id starts with `-`).
   3. In MT5 on the VPS: **Tools → Options → Expert Advisors → Allow
      WebRequest for listed URL**, add `https://api.telegram.org`.
-  4. Set `InpTelegramToken` and `InpTelegramChatId` in the EA inputs.
+  4. Set `InpTelegramToken` and `InpTelegramChatId` in the EA inputs, then
+     save the profile (**File → Profiles → Save As → `ichimoku-live`**):
+     MT5 writes chart inputs to disk only on a clean exit or a profile save,
+     so an abrupt restart drops unsaved changes.
+  5. Or, more robust (since 2026-12-08): leave the inputs empty and put the
+     settings in a file on the VPS, which no profile loss can undo:
+
+     ```bash
+     cd "$HOME/.wine/drive_c/Program Files/XM Global MT5/MQL5/Files"
+     printf 'token=%s\nchat_id=%s\n' '<TOKEN>' '<CHAT_ID>' > telegram.txt
+     chmod 600 telegram.txt
+     ```
+
+     An input that is set wins over the file. The journal shows which was
+     used: `Telegram: ON (token from input|telegram.txt, chat id from …)`.
+     Never commit this file: the repo is public.
 
   Sends use `WebRequest` with a 5 s timeout, are skipped in the Strategy
   Tester, and a failure is only logged to the journal (`Telegram send
@@ -1198,6 +1223,7 @@ re-read:
 |------|------------|
 | `ichimoku-h4-m1-vps-ea-archived20261201.mq5` | The VPS build as it stood before the **§75 HTF key-level TP was merged** (2026-12-01); magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20261201.mq5` | Its desktop twin from the same change (magic `20260860`) |
+| `ichimoku-h4-m1-vps-ea-archived20261208.mq5` | The VPS build as it stood before the **Telegram settings file fallback** (2026-12-08; VPS only, no desktop twin); magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20261202.mq5` | The VPS build as it stood before the **Telegram alert copy** was added (2026-12-02; VPS only, no desktop twin); magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20260923.mq5` | The VPS build as it stood before the **M5 tier was dropped** on 2026-09-23 — five tradable tiers (M5–H4), M1-strict cloud bias, robustness pack; magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20260923.mq5` | Its desktop twin from the same change (magic `20260860`) |

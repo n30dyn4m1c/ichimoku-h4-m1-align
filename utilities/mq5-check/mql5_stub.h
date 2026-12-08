@@ -111,3 +111,14 @@ string CharToString(uchar);
 void ResetLastError();
 int GetLastError();
 template <class A, class B> int WebRequest(string, string, string, int, A &, B &, string &);
+
+// Telegram file fallback (VPS build, 2026-12-08)
+enum { FILE_READ = 1, FILE_TXT = 16, FILE_ANSI = 32, FILE_SHARE_READ = 128 };
+int FileOpen(string, int, short = '\t', uint = 0);
+void FileClose(int);
+bool FileIsEnding(int);
+string FileReadString(int, int = -1);
+int StringFind(string, string, int = 0);
+ushort StringGetCharacter(string, int);
+string StringSubstr(string, int, int = -1);
+bool StringToLower(string &);

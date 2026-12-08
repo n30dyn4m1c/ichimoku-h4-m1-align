@@ -36,6 +36,11 @@ Both are the **M1-strict cloud-bias** bottom-up stack: on M1 the cloud twist
 future cloud; M5 and above only look at the future cloud. What has changed in
 them, newest first (each pre-change pair is in `archives/` under that date):
 
+- **2026-12-08 — Telegram settings file fallback, VPS build only** (user
+  instruction): when `InpTelegramToken` / `InpTelegramChatId` is empty,
+  `LoadTelegramConfig()` reads it from `MQL5/Files/telegram.txt` on the VPS,
+  and `OnInit()` logs `Telegram: ON/OFF`. Notes §79. Not yet compiled or
+  deployed. Archive: `ichimoku-h4-m1-vps-ea-archived20261208.mq5`.
 - **2026-12-02 — Telegram copy of every alert, VPS build only** (the user
   asked that it not go into the desktop build): `InpTelegramToken` /
   `InpTelegramChatId`, `Telegram()` via `WebRequest`, off when empty. Archive:
@@ -72,7 +77,8 @@ intended differences are:
    hook in `OnTick()`,
 4. the VPS-only Telegram copy of alerts: the two `InpTelegram*` inputs,
    `UrlEncode()` / `Telegram()`, the `Telegram(...)` calls and the
-   "EA started" message in `OnInit()`.
+   "EA started" message in `OnInit()`, plus `LoadTelegramConfig()`, its
+   `tgToken` / `tgChat` globals and the `TG_FILE` define (2026-12-08).
 
 `diff` the two files after any change and confirm nothing else has drifted.
 A new alert message in one build needs its counterpart in the other

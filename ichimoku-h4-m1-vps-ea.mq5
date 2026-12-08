@@ -1,4 +1,14 @@
 //+------------------------------------------------------------------+
+//| 2026-12-08: TELEGRAM FILE FALLBACK (user instruction, VPS only).  |
+//| When InpTelegramToken or InpTelegramChatId is empty, OnInit reads |
+//| it from MQL5/Files/telegram.txt (lines token=... and chat_id=...; |
+//| blank lines and # comments ignored), so a lost or unsaved chart   |
+//| profile can no longer switch Telegram off. OnInit always logs     |
+//| whether Telegram is ON or OFF and where its settings came from.   |
+//| Keep the file on the VPS only, never in the repo. Trading logic   |
+//| unchanged. Pre-change build: archives/*-archived20261208.         |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| 2026-12-02: TELEGRAM COPY of every alert (user instruction, VPS   |
 //| build only — the desktop twin does not have it). Each message the |
 //| desktop build pops as an Alert() is also posted to a Telegram bot |
@@ -309,8 +319,12 @@ input bool   InpRevOncePerLine  = true;     // A line that has been faded is nev
 input double InpRevNewLineATR   = 1.0;      // ... until its value moves this x ATR(its TF) from the faded value (a new line)
 
 input group  "Telegram (copy of every alert)"
-input string InpTelegramToken   = "";       // Bot token from @BotFather (empty = Telegram off)
+input string InpTelegramToken   = "";       // Bot token from @BotFather (empty = read MQL5/Files/telegram.txt; neither = off)
 input string InpTelegramChatId  = "";       // Chat id the bot posts to (your user id, or a group id)
+// An empty input falls back to MQL5/Files/telegram.txt (token=... / chat_id=...)
+#define TG_FILE "telegram.txt"
+string tgToken = "";                            // effective token: input, else TG_FILE
+string tgChat  = "";                            // effective chat id: input, else TG_FILE
 
 //--- Constants and Global Variables ---
 #define MAX_SYMS 60
@@ -464,6 +478,7 @@ int OnInit()
    trade.SetDeviationInPoints(Slippage);
    trade.SetExpertMagicNumber(MAGIC);
    SyncStateFromPositions();
+   LoadTelegramConfig();
    Telegram(PCTime() + " | Ichimoku VPS EA started on " + Symbols + " (magic " + IntegerToString(MAGIC) + ")");
    return(INIT_SUCCEEDED);
 }
@@ -966,16 +981,63 @@ string UrlEncode(const string text)
    return out;
 }
 
+// Resolve the Telegram token and chat id: each comes from its input when
+// set, otherwise from MQL5/Files/telegram.txt, so a chart profile that lost
+// its inputs (an unsaved change, an abrupt restart) keeps Telegram on.
+// Logs ON/OFF and the source of each value, never the values themselves.
+void LoadTelegramConfig()
+{
+   tgToken = InpTelegramToken;
+   tgChat  = InpTelegramChatId;
+   StringTrimLeft(tgToken); StringTrimRight(tgToken);
+   StringTrimLeft(tgChat);  StringTrimRight(tgChat);
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   string srcToken = (tgToken != "") ? "input" : "";
+   string srcChat  = (tgChat  != "") ? "input" : "";
+
+   if(tgToken == "" || tgChat == "")
+   {
+      int h = FileOpen(TG_FILE, FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+      if(h != INVALID_HANDLE)
+      {
+         while(!FileIsEnding(h))
+         {
+            string line = FileReadString(h);
+            StringTrimLeft(line); StringTrimRight(line);
+            if(line == "" || StringGetCharacter(line, 0) == '#') continue;
+            int eq = StringFind(line, "=");
+            if(eq <= 0) continue;
+            string key = StringSubstr(line, 0, eq);
+            string val = StringSubstr(line, eq + 1);
+            StringTrimLeft(key); StringTrimRight(key); StringToLower(key);
+            StringTrimLeft(val); StringTrimRight(val);
+            if(val == "") continue;
+            if(key == "token" && tgToken == "")                       { tgToken = val; srcToken = TG_FILE; }
+            if((key == "chat_id" || key == "chatid") && tgChat == "") { tgChat  = val; srcChat  = TG_FILE; }
+         }
+         FileClose(h);
+      }
+   }
+
+   if(tgToken != "" && tgChat != "")
+      Print("Telegram: ON (token from ", srcToken, ", chat id from ", srcChat, ")");
+   else
+      Print("Telegram: OFF - ", (tgToken == "" ? "no token" : "token set"), ", ",
+            (tgChat == "" ? "no chat id" : "chat id set"),
+            ". Set InpTelegramToken/InpTelegramChatId or MQL5/Files/", TG_FILE,
+            " (token=... and chat_id=... lines)");
+}
+
 // Post msg to the Telegram bot chat — the VPS stand-in for the desktop
 // build's Alert() popups. No-op when the token or chat id is empty and in
 // the tester. Blocks for at most 5 s; a failure is only logged, never
 // retried, so trading is never held up by Telegram.
 void Telegram(const string msg)
 {
-   if(InpTelegramToken == "" || InpTelegramChatId == "") return;
+   if(tgToken == "" || tgChat == "") return;
    if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
-   string url  = "https://api.telegram.org/bot" + InpTelegramToken + "/sendMessage";
-   string body = "chat_id=" + UrlEncode(InpTelegramChatId) + "&text=" + UrlEncode(msg);
+   string url  = "https://api.telegram.org/bot" + tgToken + "/sendMessage";
+   string body = "chat_id=" + UrlEncode(tgChat) + "&text=" + UrlEncode(msg);
    char data[];
    char result[];
    StringToCharArray(body, data, 0, StringLen(body));                // ASCII after encoding, no trailing 0
