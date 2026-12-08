@@ -31,6 +31,12 @@
 //|     the two never share it. Every journal / push / Telegram line  |
 //|     starts with "[H1H4]" so the two EAs' messages can be told     |
 //|     apart in a shared Telegram chat.                              |
+//|  4. NO M1 GATE (user, 2026-12-08): the alignment stack starts at  |
+//|     M5, so an H1 entry needs M5+M15+M30+H1 aligned and an H4      |
+//|     entry M5..H4 (+D1); M1 alignment is no longer read. Also used |
+//|     by the §75 realign lock release. InpChainFromM5 = false puts  |
+//|     M1 back (the live build's M1..tier stack). The EA still acts  |
+//|     once per closed M1 bar — M1 is the clock, not a filter.       |
 //| Everything else — cloud bias, H4/H1 bias, D1 filter on H4, exits, |
 //| BE, chandelier, disaster stop, R2 guard, R4 rebuild, R5 filling,  |
 //| key-level TP, hold, lock, reversals, Telegram — is the parent.    |
@@ -289,6 +295,7 @@ input bool   InpCloudBiasEnabled = true;   // Require Span A vs Span B bias: M1 
 input bool   InpH4Bias           = true;   // H4 is the bias — tiers trade in H4's direction (H4 flat = no trades unless the H1 bias stands in)
 input bool   InpD1Filter         = true;   // D1 filter for the H4 tier: H4 trades only in the D1's direction; D1 in the cloud = no H4 trades
 input int    InpMaxSpreadPoints  = 60;     // Max spread in points to allow entry (0 = no limit)
+input bool   InpChainFromM5      = true;   // CONSERVATIVE: alignment stack starts at M5 — no M1 gate (false = M1..tier, the live build)
 // CONSERVATIVE: the parent's InpM5Tier input is removed. Which tiers may open is the
 // compile-time FIRST_ENTRY_TIER below (H1 and H4 only), not a setting.
 
@@ -765,12 +772,15 @@ int CheckAlign(int s, int tfIdx)
 // aligned in the SAME direction for a level to open.
 //==============================================================
 
+// CONSERVATIVE: with InpChainFromM5 the stack starts at M5 (index 1) — M1 alignment is not
+// required. Only the H1/H4 tiers (topIdx 4/5) enter in this fork, so the base is always below the top.
 int ChainAligned(int s, int topIdx)
 {
-   int dir = CheckAlign(s, 0);
+   int base = InpChainFromM5 ? 1 : 0;
+   int dir = CheckAlign(s, base);
    if(dir == 0) return 0;
 
-   for(int t = 1; t <= topIdx; t++)
+   for(int t = base + 1; t <= topIdx; t++)
    {
       if(CheckAlign(s, t) != dir) return 0;
    }
