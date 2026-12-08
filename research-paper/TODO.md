@@ -33,8 +33,12 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] Check whether a 2027 Charles H. Dow Award round is open.
 
 ## Next: execution (P0 blocks submission; target submit about 2027-03-16)
-- [ ] R1 Freeze S1 and S2 with a git tag; record file hashes.
-- [ ] Write and post the pre-registered forward-test protocol (PAPER-PLAN §4, rank 1) before forward data accrue.
+- [x] R1 Freeze S1 and S2; record file hashes. (`FREEZE.md`, 2026-12-08, at `eb68f53`)
+- [ ] R1b Create the `paper-freeze-2026-12-08` tag on the merge commit once `FREEZE.md` is on `master` (FREEZE.md §4; author or a session asked to).
+- [x] Draft the pre-registered forward-test protocol (`FORWARD-TEST-PROTOCOL.md`, 2026-12-08).
+- [ ] Author approves the protocol (or edits §3/§7 now), merges it: the merge date is the registration date. Decide on an OSF copy.
+- [ ] Set up demo accounts D1 (S1) and D2 (S2) per protocol §3 (needs Q7); fill in protocol §9; start t0.
+- [ ] Weekly: export each arm's history, commit SHA-256 lines to `forward-test/LOG.md`.
 - [ ] R2 Run S1 on gold 2010–2022 at a fixed lot (check HistData coverage first).
 - [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
 - [ ] R4 Run the missing ablations: H1 stand-in off, D1 filter off, cloud-gate variants, top-down vs bottom-up.
