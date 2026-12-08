@@ -9312,16 +9312,16 @@ the live build. Every deviation is marked `CONSERVATIVE` in the source.
   (via `PCTime()`), so the two EAs can share an account and a Telegram chat.
   The position comments are the parent's (`Exp Buy H1`, …); only the magic
   tells the two apart in the terminal.
-- **No M1 gate** (user, 2026-12-08, added the same day): `InpChainFromM5 =
-  true` starts the alignment stack at M5, so an H1 entry needs M5, M15, M30
+- **No M1 gate — optional, off by default.** First made the default, then
+  switched off the same day on the user's instruction after the simulation
+  below showed it worse; the default is the live M1-to-tier stack.
+  `InpChainFromM5 = true` starts the alignment stack at M5, so an H1 entry needs M5, M15, M30
   and H1 aligned and an H4 entry M5 to H4 (plus the D1 filter); M1 is no
   longer read for alignment. `ChainAligned()` is the only place that changes,
   so the §75 realign release of the re-entry lock (`KLRE_REALIGN`, not the
   default) uses the same M5-based chain. No M1 cloud check is lost: the
   strict M1 cloud rule applied only to the M5 tier, which never trades here.
-  The EA still runs once per closed M1 bar. `InpChainFromM5 = false` = the
-  live build's M1-to-tier stack. Untested: the §50 per-tier results were all
-  run with the M1 gate.
+  The EA still runs once per closed M1 bar.
 - **Checks:** passes `mq5check.py` (stub extended with `MathCeil`,
   `MathRound`, `MathPow`). Simulated (below); not compiled in MetaEditor, not
   run in the MT5 tester.
