@@ -9373,3 +9373,27 @@ median end $369 against $180. The live build: 25% ruined, 48% below start.
   1 lot = 1 oz a $100 account's positions use only a few dollars of margin
   even at 1:500, so the 80% margin cap and the margin skip still never bind.
   The EA has no leverage setting: `OrderCalcMargin()` uses the account's.
+- **Fixed 0.01 lot on a standard account** (user, 2026-12-08;
+  `utilities/vps-sim/standard_study.py`, tables in
+  `results/2026-12-08-standard-001/`): 100 oz per lot, broker minimum 0.01,
+  1:500. In the EA this is every `InpRiskPct*` at 0 and `InpFixedLots = 0.01`
+  (reversals' half lot is raised back to the 0.01 floor). 0.01 lot = 1 oz, so
+  the dollar results equal the $/oz column above: +$3,772 over 2023-04-15 ..
+  2026-11-13 (+$133 / +$354 / +$1,381 / +$1,557 by year), PF 1.96, 960
+  trades, 84% winners, worst trade −$260, worst month −$151, deepest
+  closed-trade drawdown $513, 7 losses in a row at most. The live build at
+  the same lot: +$7,900, PF 1.42, 4,789 trades, drawdown $679. Rolling
+  12-month starts (135): from $100 16% ruined; from $250 1% ruined (median
+  end $1,036, median max DD 42%); from $500 none ruined or below start
+  (median end $1,297, worst max DD 73%); from $1,000 worst max DD 39%. So
+  0.01 fixed needs roughly $500 or more on a standard account; at $100 one
+  bad run of H4 losses can take the account. Screening only: no swaps
+  (standard-account gold swaps on multi-day H4 holds are not modelled),
+  commission or slippage; not run in the MT5 tester.
+  At **1:1000** (`standard_study.py --leverage 1000`, tables in
+  `results/2026-12-08-standard-001-lev1000/`) every fixed-lot result and
+  every balance from $250 up is identical. From $100 the rolling ruin rate
+  is 19% instead of 16%: with less margin per position the margin stop-out
+  comes later, so a few runs that 1:500 stopped with about $1 left now go to
+  zero. A 0.01 lot of gold needs only a few dollars of margin, so leverage is
+  not what limits this setup; the balance is.
