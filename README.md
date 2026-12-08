@@ -28,7 +28,9 @@ Both builds carry their own magic number, so they can run on the same account
 > `chat_id=…` lines), so a chart profile that loses its inputs no longer
 > switches Telegram off silently, which is what happened between 2026-12-02
 > and 12-08. It also logs `Telegram: ON (…)` or `Telegram: OFF - …` at every
-> start. Trading logic is unchanged. Not yet compiled or deployed. Pre-change
+> start. Trading logic is unchanged. Compiled on the VPS 2026-12-08 (0 errors, 0
+> warnings) and in place, but the terminal was not restarted, so it loads at
+> the next restart; the user paused the `telegram.txt` setup. Pre-change
 > file: `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`; notes §79.
 >
 > ### 📨 Telegram alerts — VPS build (added 2026-12-02)

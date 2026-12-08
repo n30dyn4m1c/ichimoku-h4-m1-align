@@ -9254,7 +9254,11 @@ off. Not an experiment: no trading logic changed.
 - **Secrets:** the file lives only on the VPS, in the terminal's
   `MQL5/Files`. The repo is public, so it is never committed.
 - **Checks:** passes `mq5check.py` (stub extended with the file-reading and
-  string APIs it uses). Not yet compiled with MetaEditor or deployed; the
+  string APIs it uses). Compiled on the VPS with MetaEditor 2026-12-08, 0
+  errors and 0 warnings, and moved into place (backups
+  `*.bak-20261208-pretgfile`). The terminal was not restarted, so the running
+  EA is still the previous build until the next restart; the user paused
+  creating `telegram.txt` and left the chart profile as it is. The
   desktop build is unchanged, since Telegram is VPS-only (AGENTS.md
   difference 4).
 

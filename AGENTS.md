@@ -39,8 +39,8 @@ them, newest first (each pre-change pair is in `archives/` under that date):
 - **2026-12-08 — Telegram settings file fallback, VPS build only** (user
   instruction): when `InpTelegramToken` / `InpTelegramChatId` is empty,
   `LoadTelegramConfig()` reads it from `MQL5/Files/telegram.txt` on the VPS,
-  and `OnInit()` logs `Telegram: ON/OFF`. Notes §79. Not yet compiled or
-  deployed. Archive: `ichimoku-h4-m1-vps-ea-archived20261208.mq5`.
+  and `OnInit()` logs `Telegram: ON/OFF`. Notes §79. Compiled on the VPS and
+  in place 2026-12-08; it loads at the next terminal restart. Archive: `ichimoku-h4-m1-vps-ea-archived20261208.mq5`.
 - **2026-12-02 — Telegram copy of every alert, VPS build only** (the user
   asked that it not go into the desktop build): `InpTelegramToken` /
   `InpTelegramChatId`, `Telegram()` via `WebRequest`, off when empty. Archive:
