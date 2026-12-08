@@ -9390,3 +9390,10 @@ median end $369 against $180. The live build: 25% ruined, 48% below start.
   bad run of H4 losses can take the account. Screening only: no swaps
   (standard-account gold swaps on multi-day H4 holds are not modelled),
   commission or slippage; not run in the MT5 tester.
+  At **1:1000** (`standard_study.py --leverage 1000`, tables in
+  `results/2026-12-08-standard-001-lev1000/`) every fixed-lot result and
+  every balance from $250 up is identical. From $100 the rolling ruin rate
+  is 19% instead of 16%: with less margin per position the margin stop-out
+  comes later, so a few runs that 1:500 stopped with about $1 left now go to
+  zero. A 0.01 lot of gold needs only about $2.5–5 margin, so leverage is
+  not what limits this setup; the balance is.
