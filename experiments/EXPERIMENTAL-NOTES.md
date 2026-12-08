@@ -9365,3 +9365,11 @@ median end $369 against $180. The live build: 25% ruined, 48% below start.
 - Compounded single-year results are strongly path-dependent (the simulator
   already misses MT5's 2026 compounded path, notes §69); the fixed-lot edge
   and the rolling ruin rate are the more reliable readings.
+- **Leverage 1:500** (user, 2026-12-08; `conservative_study.py --leverage
+  500`, tables in `results/2026-12-08-conservative-lev500/`): the fixed-lot
+  edge is identical and every $100 yearly result is the same; the rolling
+  runs barely move (live ruined 25% → 26%; conservative with the M1 gate 18%,
+  10th-percentile end −$31 → $15 because a margin stop-out comes earlier). At
+  1 lot = 1 oz a $100 account's positions use only a few dollars of margin
+  even at 1:500, so the 80% margin cap and the margin skip still never bind.
+  The EA has no leverage setting: `OrderCalcMargin()` uses the account's.
