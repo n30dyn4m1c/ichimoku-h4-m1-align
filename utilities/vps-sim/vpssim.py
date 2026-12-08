@@ -49,6 +49,7 @@ Usage:
     python3 utilities/vps-sim/validate.py matrix                              # §74: the whole validation
     python3 utilities/vps-sim/keylevel_study.py all                           # §75: HTF key-level TP study
     python3 utilities/vps-sim/flatguard_study.py                              # §78: flat-level continuation guard
+    python3 utilities/vps-sim/conservative_study.py                           # §80: H1+H4 fork, M1 gate vs M5 chain
 
 Porting another EA: keep load(), ichi(), build() and the run/roll harness,
 and write that EA's entry and exit rules in place of sim(). Check the port
@@ -300,7 +301,14 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
         dd_at, dd_factor, exit_max_spread, max_spread,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
-        rev_newline, fl_on, FL, HC, M5K, fl_zone, fl_nc, fl_brk, fl_stop, fl_cap, fl_buf):
+        rev_newline, fl_on, FL, HC, M5K, fl_zone, fl_nc, fl_brk, fl_stop, fl_cap, fl_buf,
+        min_lv, chain_base, margin_skip):
+    # §80 conservative fork, all 0 / False = the live build:
+    #   min_lv       lowest tier that may open a trend or reversal trade (3 = H1: H1 and H4 only)
+    #   chain_base   first stack TF the chain must align from (0 = M1 as live, 1 = M5: no M1 gate);
+    #                also used by the re_mode 1/3 lock release
+    #   margin_skip  skip an entry when not even the minimum lot fits 80% of free margin (the live
+    #                build sends the minimum lot regardless)
     # §78 flat-level guard (fl_on): a trend entry within fl_zone x ATR(H4) of a flat key line (FL, TFs
     # max(kl_min_i, H4)..MN1) needs the last fl_nc closed H4 bars all beyond it, one by fl_brk x ATR(H4);
     # a continuation that passes gets a tight stop (fl_stop 1: the M5 kijun -/+ fl_buf, inside fl_cap x
@@ -619,7 +627,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
             if lock_d != 0:
                 rel = False
                 if re_mode == 1 or re_mode == 3:
-                    for j in range(0, lock_lv + 2):
+                    for j in range(chain_base, lock_lv + 2):
                         if A[j, k] != lock_d:
                             rel = True; break
                 if (re_mode == 2 or re_mode == 3) and KLB[lock_i, k] - 1 >= lock_bar and \
@@ -637,11 +645,13 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                 continue
             if lv == 0 and not m5tier:
                 continue
+            if lv < min_lv:                             # §80: the tier may not open
+                continue
             tf = lv + 1
-            d = np.int64(A[0, k])
+            d = np.int64(A[chain_base, k])
             okc = d != 0
             if okc:
-                for j in range(1, tf + 1):
+                for j in range(chain_base + 1, tf + 1):
                     if A[j, k] != d:
                         okc = False; break
             if needR[lv] != 0:
@@ -677,7 +687,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     rs = (min(L, bid) - rev_stop * ra) if r == 1 else (max(L, ask) + rev_stop * ra)
                     sd = (rp - rs) * r
                     gain = (kj - rp) * r
-                    if sd > 0 and gain > 0 and gain >= rev_min_rr * sd:
+                    mfit = np.floor(((eq - used) * 0.8 / (contract * rp / lev)) / lotstep + 1e-9) * lotstep
+                    if sd > 0 and gain > 0 and gain >= rev_min_rr * sd and not (margin_skip and mfit < lotmin - 1e-9):
                         rt = 2 if eq >= 13000 else (1 if eq >= 7000 else 0)
                         # the same lot the trend trade would get: the tier's % against 2 x ATR (user, 2026-11-27)
                         lt = eq * risk[rt, lv] * rev_risk * rscale / 100.0 / (2.0 * ra * contract)
@@ -789,6 +800,10 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     fl += (px - ent[lv]) * st[lv] * lots[lv] * contract
                     used += lots[lv] * contract * bid / lev
             eq = bal + fl
+            if margin_skip and tlots > 0 and eq > 0:    # §80: not even the minimum lot fits -> skip
+                pr0 = ask if tdir == 1 else bid
+                if np.floor(((eq - used) * 0.8 / (contract * pr0 / lev)) / lotstep + 1e-9) * lotstep < lotmin - 1e-9:
+                    tlots = -1.0
             a = ATR[top + 1, k]
             if a > 0 and eq > 0 and tlots > 0:
                 lt = tlots
@@ -905,7 +920,8 @@ class Sim:
                kl=False, late_min=0, kl_min_i=0, kl_floor=1.0, kl_conf_tol=0.0, re_mode=0, re_scope=1,
                breach_lvltf=False, breach_buf=0.0, rev=False, rev_tol=0.25, rev_stop=1.0, rev_risk=1.0,
                rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0,
-               fl=False, fl_bars=9, fl_tol=0.05, fl_zone=1.0, fl_nc=2, fl_brk=0.3, fl_stop=1, fl_cap=0.5, fl_buf=20)
+               fl=False, fl_bars=9, fl_tol=0.05, fl_zone=1.0, fl_nc=2, fl_brk=0.3, fl_stop=1, fl_cap=0.5, fl_buf=20,
+               min_lv=0, chain_base=0, margin_skip=False)
 
     def __init__(self, pair="XAUUSD", spread=0.30, risk=RISK_LIVE, lev=1000.0, disaster=8.0, m5=False,
                  contract=1.0, lotmin=0.1, lotstep=0.01, **switches):
@@ -977,7 +993,8 @@ class Sim:
                                    bool(cf["rev_first"]), int(cf["rev_touch"]),
                                    bool(cf["rev_once"]), float(cf["rev_newline"]),
                                    bool(cf["fl"]), *self.flarrays(cf), float(cf["fl_zone"]), int(cf["fl_nc"]),
-                                   float(cf["fl_brk"]), int(cf["fl_stop"]), float(cf["fl_cap"]), float(cf["fl_buf"]))
+                                   float(cf["fl_brk"]), int(cf["fl_stop"]), float(cf["fl_cap"]), float(cf["fl_buf"]),
+                                   int(cf["min_lv"]), int(cf["chain_base"]), bool(cf["margin_skip"]))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)

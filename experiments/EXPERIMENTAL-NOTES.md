@@ -9264,3 +9264,112 @@ off. Not an experiment: no trading logic changed.
   desktop build is unchanged, since Telegram is VPS-only (AGENTS.md
   difference 4).
 
+
+## 80. Conservative H1 + H4-only fork with a 0.01-lot floor
+
+**File:** `experiments/experimental-h1h4-conservative-vps-ea.mq5` (magic `20260897`)
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-08 (§75 key-level TP,
+robustness pack, Telegram with the §79 file fallback). The parent is unchanged.
+
+User request (2026-12-08): a conservative variant that trades only the H1 and
+H4 tiers, never sends less than 0.01 lot, and can run on the same account as
+the live build. Every deviation is marked `CONSERVATIVE` in the source.
+
+- **Entry tiers.** The entry scan runs from H4 down to `FIRST_ENTRY_TIER`
+  (`#define`, = 3 = H1) and stops there, so M30, M15 and M5 are never
+  evaluated for a trend entry or a §75 reversal. `TierMayOpen()` is checked
+  again in `RiskLots()`, `TryReversal()` and `OpenLevel()`, the only two
+  functions that send orders. `InpM5Tier` and the nine M5/M15/M30 risk-%
+  inputs are removed, so no `.set` file can switch a lower tier back on;
+  `InpRevMinTier` defaults to 3 and anything lower is ignored. State arrays,
+  exits and protection still cover all five levels, so a lower-tier position
+  under this magic (only possible if one is placed by hand) is managed to its
+  exit and superseded by an H1/H4 entry as in the parent. The H1 stand-in
+  bias keeps the parent's default (`InpH1BiasMaxTier` = M30), so it now
+  applies to no tier unless set to H1: the H1 tier needs H4 as in the live
+  build. The H4 tier keeps the D1 filter.
+- **0.01 floor.** `RiskLots()` is the parent's sizing (three equity regimes,
+  ATR × `InpRiskATRMult`, `InpFixedLots` fallback), then `ApplyMinLots()`:
+  round down to the volume step, raise to `MinTradeLots()` = max(0.01, broker
+  minimum) rounded **up** to the step, clip to the broker maximum. Volumes are
+  normalised to the step's decimals. `RiskLots()` returns 0 (do not trade)
+  only for a disabled tier, a broker maximum below the floor, or the optional
+  `InpMinLotMaxRiskPct` guard (default 0 = off): when the floor was forced up
+  from the risk size and 0.01 × the money per lot at the sizing distance is
+  more than that % of equity. Reversals take half the trend lots, then the
+  same floor.
+- **Margin.** `CapLotsToMargin()` still scales down to `InpMarginUsePct` % of
+  free margin, but when not even the floor fits it now returns false and the
+  trade is skipped. The parent sent the broker minimum regardless and let the
+  server reject it (and posted the failure to Telegram every minute). Chosen
+  because an order the margin cap forbids would either fail or leave no
+  margin against drawdown. Skips go to the journal only, at most once per
+  15 minutes per symbol. The risk-guard check runs before the supersede
+  closes, so a ruled-out H4 entry does not close a running H1; the margin
+  check runs after them, as in the parent, so their margin is freed first.
+- **Coexistence.** Magic `20260897`. The §75 first-touch globals are already
+  keyed by magic (`KL<magic>_…`), and every message starts with `[H1H4]`
+  (via `PCTime()`), so the two EAs can share an account and a Telegram chat.
+  The position comments are the parent's (`Exp Buy H1`, …); only the magic
+  tells the two apart in the terminal.
+- **No M1 gate — optional, off by default.** First made the default, then
+  switched off the same day on the user's instruction after the simulation
+  below showed it worse; the default is the live M1-to-tier stack.
+  `InpChainFromM5 = true` starts the alignment stack at M5, so an H1 entry needs M5, M15, M30
+  and H1 aligned and an H4 entry M5 to H4 (plus the D1 filter); M1 is no
+  longer read for alignment. `ChainAligned()` is the only place that changes,
+  so the §75 realign release of the re-entry lock (`KLRE_REALIGN`, not the
+  default) uses the same M5-based chain. No M1 cloud check is lost: the
+  strict M1 cloud rule applied only to the M5 tier, which never trades here.
+  The EA still runs once per closed M1 bar.
+- **Checks:** passes `mq5check.py` (stub extended with `MathCeil`,
+  `MathRound`, `MathPow`). Simulated (below); not compiled in MetaEditor, not
+  run in the MT5 tester.
+
+### Simulation: M1 gate vs chain from M5 (2026-12-08)
+
+`utilities/vps-sim/conservative_study.py`, tables in
+`utilities/vps-sim/results/2026-12-08-conservative/`. `vpssim.py` gained three
+switches, all off = the live build (calibration output unchanged): `min_lv`
+(lowest tier that may open, 3 = H1), `chain_base` (1 = chain from M5) and
+`margin_skip` (skip when not even the minimum lot fits 80% of free margin).
+All runs on the §75 defaults, 2023-04-15 .. 2026-11-13, 0.30 spread, no swaps
+or slippage. Screening only.
+
+| Fixed lot, PF per oz (trades) | 2023 | 2024 | 2025 | 2026 | 2023-26 | $/oz | $/oz per trade |
+|---|---|---|---|---|---|---|---|
+| live VPS (M15-H4, chain from M1) | 0.96 (863) | 1.10 (1358) | 1.44 (1602) | 1.73 (985) | 1.42 | +7,900 | +1.65 |
+| conservative H1+H4, chain from M1 | 1.29 (206) | 1.37 (299) | 1.96 (322) | 2.04 (184) | **1.96** | +3,772 | +3.93 |
+| conservative H1+H4, chain from M5 | 0.92 (254) | 1.42 (354) | 1.78 (366) | 1.91 (217) | 1.74 | +3,632 | +3.21 |
+
+Per tier, chain from M1 → from M5: H1 PF 1.63 → 1.48 (749 → 906 trades,
+$/oz +1,568 → +1,531), H4 PF 2.66 → 2.22 (187 → 199, +1,945 → +1,766).
+Kumo-touch exits (the losing exit) 106 → 142, −$3,474 → −$4,268 per oz.
+
+Rolling 12-month starts from $100 (135 starts, every 7 days): ruined 18% with
+the M1 gate against 45% without; below $100 after a year 22% against 46%;
+median end $369 against $180. The live build: 25% ruined, 48% below start.
+
+- **Dropping the M1 gate is worse.** It adds about 18% more H1/H4 trades,
+  but the extra trades lose: total $/oz falls slightly while PF falls from
+  1.96 to 1.74, and both tiers get worse. Only 2024 is a little better (1.42
+  against 1.37); 2023 turns from profit to loss (0.92 against 1.29).
+- **The H1+H4-only cut itself looks good** at a fixed lot: PF 1.96 against
+  the live 1.42, better every year, with a fifth of the trades. It compounds
+  more slowly from $100.
+- **The 0.01 floor never binds here:** at $100 the H1/H4 risk % already gives
+  more than 0.1 lot (1 lot = 1 oz in the simulator), so the 0.1 and 0.01
+  minimum-lot tables are identical for the conservative configs, and the
+  margin skip never triggers at 1:1000 leverage. On XM's GOLDm# the broker
+  minimum is 0.1, so the EA's effective floor there is 0.1, not 0.01.
+- Compounded single-year results are strongly path-dependent (the simulator
+  already misses MT5's 2026 compounded path, notes §69); the fixed-lot edge
+  and the rolling ruin rate are the more reliable readings.
+- **Leverage 1:500** (user, 2026-12-08; `conservative_study.py --leverage
+  500`, tables in `results/2026-12-08-conservative-lev500/`): the fixed-lot
+  edge is identical and every $100 yearly result is the same; the rolling
+  runs barely move (live ruined 25% → 26%; conservative with the M1 gate 18%,
+  10th-percentile end −$31 → $15 because a margin stop-out comes earlier). At
+  1 lot = 1 oz a $100 account's positions use only a few dollars of margin
+  even at 1:500, so the 80% margin cap and the margin skip still never bind.
+  The EA has no leverage setting: `OrderCalcMargin()` uses the account's.
