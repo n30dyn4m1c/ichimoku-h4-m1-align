@@ -50,6 +50,7 @@ Usage:
     python3 utilities/vps-sim/keylevel_study.py all                           # §75: HTF key-level TP study
     python3 utilities/vps-sim/flatguard_study.py                              # §78: flat-level continuation guard
     python3 utilities/vps-sim/conservative_study.py                           # §80: H1+H4 fork, M1 gate vs M5 chain
+    python3 utilities/vps-sim/forex_study.py                                  # §81: the live EA on EURUSD, GBPUSD, USDCHF
 
 Porting another EA: keep load(), ichi(), build() and the run/roll harness,
 and write that EA's entry and exit rules in place of sim(). Check the port
@@ -295,14 +296,20 @@ def kl_conf(KL, KLA, k, px, tol):
 # ------------------------------------------------------------------ the EA
 @njit(cache=True)
 def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0, k1, start_eq, risk, lev,
-        disaster_mult, m5tier, contract, lotmin, lotstep,
+        disaster_mult, m5tier, contract0, lotmin, lotstep,
         one_pos, cloud_size, peak_entry, arm_peak, realign, minlot_gate, daily_loss,
         weekly_loss, max_open_risk, fri_stop, fri_flat, q_from, q_to, streak_n, pause_min,
         dd_at, dd_factor, exit_max_spread, max_spread,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
         rev_newline, fl_on, FL, HC, M5K, fl_zone, fl_nc, fl_brk, fl_stop, fl_cap, fl_buf,
-        min_lv, chain_base, margin_skip):
+        min_lv, chain_base, margin_skip, point, usd_base):
+    # Symbol (notes §81), 0.01 / False = XM Micro GOLDm# as before:
+    #   point        the symbol's point (BE cover 15 points, the §78 kijun buffer)
+    #   usd_base     the account currency is the BASE (USDCHF, USDJPY): profit, loss and the sizing
+    #                distance are in the quote currency, converted at the minute's open (/ o[k]);
+    #                the margin of a USD-base pair is then lots x contract / leverage, whatever the rate.
+    #                False: USD is the quote (XAUUSD, EURUSD, GBPUSD), money = price move x units.
     # §80 conservative fork, all 0 / False = the live build:
     #   min_lv       lowest tier that may open a trend or reversal trade (3 = H1: H1 and H4 only)
     #   chain_base   first stack TF the chain must align from (0 = M1 as live, 1 = M5: no M1 gate);
@@ -371,7 +378,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     eqc = np.zeros(k1 - k0)
     runH = np.zeros((6,)); runL = np.zeros((6,)); lastbid = -np.ones(6, np.int64)
     ruined = -1
-    pt = 0.01
+    pt = point
+    contract = contract0
     needR = np.zeros(NL, np.int64); dsl = np.zeros(NL)
     tgt = np.zeros(NL, np.bool_); tsl = np.zeros(NL)       # §78 tight stop on a continuation
     day = -1; day_eq = start_eq
@@ -386,6 +394,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     rst = np.zeros(NL, np.int64); rlots = np.zeros(NL); rent = np.zeros(NL); rsl = np.zeros(NL)
     rtp = np.zeros(NL); rko = np.zeros(NL, np.int64)       # §75 reversal trades, one slot per tier
     for k in range(k0, k1):
+        if usd_base:
+            contract = contract0 / o[k]
         spread = SPR[k]
         bid = o[k]; ask = o[k] + spread
         for j in range(6):                              # forming-bar extremes up to k-1
@@ -921,7 +931,7 @@ class Sim:
                breach_lvltf=False, breach_buf=0.0, rev=False, rev_tol=0.25, rev_stop=1.0, rev_risk=1.0,
                rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0,
                fl=False, fl_bars=9, fl_tol=0.05, fl_zone=1.0, fl_nc=2, fl_brk=0.3, fl_stop=1, fl_cap=0.5, fl_buf=20,
-               min_lv=0, chain_base=0, margin_skip=False)
+               min_lv=0, chain_base=0, margin_skip=False, point=0.01, usd_base=False)
 
     def __init__(self, pair="XAUUSD", spread=0.30, risk=RISK_LIVE, lev=1000.0, disaster=8.0, m5=False,
                  contract=1.0, lotmin=0.1, lotstep=0.01, **switches):
@@ -994,7 +1004,8 @@ class Sim:
                                    bool(cf["rev_once"]), float(cf["rev_newline"]),
                                    bool(cf["fl"]), *self.flarrays(cf), float(cf["fl_zone"]), int(cf["fl_nc"]),
                                    float(cf["fl_brk"]), int(cf["fl_stop"]), float(cf["fl_cap"]), float(cf["fl_buf"]),
-                                   int(cf["min_lv"]), int(cf["chain_base"]), bool(cf["margin_skip"]))
+                                   int(cf["min_lv"]), int(cf["chain_base"]), bool(cf["margin_skip"]),
+                                   float(cf["point"]), bool(cf["usd_base"]))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)
@@ -1037,6 +1048,9 @@ def main():
     ap.add_argument("--leverage", type=float, default=1000.0)
     ap.add_argument("--contract", type=float, default=1.0, help="oz per lot (XM Micro GOLDm# = 1)")
     ap.add_argument("--lot-min", type=float, default=0.1)
+    ap.add_argument("--point", type=float, default=0.01, help="symbol point (gold 0.01, 5-digit forex 0.00001)")
+    ap.add_argument("--max-spread", type=float, default=0.60, help="entry spread gate in price (InpMaxSpreadPoints x point)")
+    ap.add_argument("--usd-base", action="store_true", help="USD is the base currency (USDCHF): P/L converted from the quote")
     g = ap.add_argument_group("review fixes (notes §73; all off = the live build)")
     g.add_argument("--one-pos", action="store_true", help="#1 a running tier blocks itself and every smaller tier")
     g.add_argument("--cloud-size", action="store_true", help="#2 size on max(2 ATR, distance to the tier cloud)")
@@ -1070,7 +1084,8 @@ def main():
               realign=a.realign, minlot_gate=a.minlot_gate, daily_loss=a.daily_loss, weekly_loss=a.weekly_loss,
               max_open_risk=a.max_open_risk, fri_stop=a.fri_stop, fri_flat=a.fri_flat, q_from=qf, q_to=qt,
               streak_n=a.loss_streak, pause_min=int(a.pause_hours * 60) if a.loss_streak else 0, dd_at=a.dd_at,
-              dd_factor=a.dd_factor, exit_max_spread=a.exit_max_spread, roll_spread=a.roll_spread)
+              dd_factor=a.dd_factor, exit_max_spread=a.exit_max_spread, roll_spread=a.roll_spread,
+              point=a.point, usd_base=a.usd_base, max_spread=a.max_spread)
     if a.recommended:
         fx.update(RECOMMENDED)
 
