@@ -9544,3 +9544,29 @@ pips. Point 0.001, sizing and other caveats as §81. Pips here are true pips.
 **Verdict:** no edge on EURJPY or GBPJPY on this screening, so not worth
 forward-testing as the EA stands. Of the five forex pairs screened (§81, §82),
 none matches gold.
+
+## 83. New York time on alerts — VPS build only
+
+**File:** `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`)
+**Archived:** `archives/ichimoku-h4-m1-vps-ea-archived20261209.mq5`
+
+User instruction (2026-12-09): the Telegram messages should show New York
+time. The stamp at the start of each message ("3:54 AM | Buy GOLDm# M15 …")
+came from `PCTime()`, which read `TimeLocal()` — the VPS machine's own
+clock, not the MT5 server time. Not an experiment: no trading logic changed.
+
+- **Change:** `PCTime()` now formats `NewYorkTime()`: `TimeGMT()` minus 5 h
+  (EST), or minus 4 h (EDT) from 07:00 GMT on the second Sunday of March to
+  06:00 GMT on the first Sunday of November (US rules since 2007), found by
+  the new `NthSunday()`. Same `h:mm AM/PM` format, so every Telegram
+  message, push notification and journal line built from it is in New York
+  time.
+- **Assumption:** `TimeGMT()` is right only if the VPS clock and its time
+  zone (as Wine sees it) are right; check the first message after deploying
+  against a New York clock.
+- **Desktop build:** unchanged — its `PCTime()` still gives the PC's local
+  time for its `Alert()` popups (AGENTS.md difference 5).
+- **Checks:** passes `mq5check.py` (stub gained `TimeGMT` and `ZeroMemory`).
+  The DST rule, ported line for line to Python, matches the
+  `America/New_York` zone at every 15 minutes of 2020–2030. Not compiled in
+  MetaEditor, not deployed to the VPS.

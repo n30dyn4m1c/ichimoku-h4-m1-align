@@ -69,6 +69,8 @@ datetime GlobalVariableSet(string, double);
 void GlobalVariablesFlush();
 datetime TimeCurrent();
 datetime TimeLocal();
+datetime TimeGMT();
+template <class T> void ZeroMemory(T &);
 bool TimeToStruct(datetime, MqlDateTime &);
 double NormalizeDouble(double, int);
 double MathMax(double, double);

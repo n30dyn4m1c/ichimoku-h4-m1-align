@@ -21,6 +21,16 @@ VPS build posts a copy of every alert to a Telegram chat.
 Both builds carry their own magic number, so they can run on the same account
 — even the same symbol — without touching each other's positions.
 
+> ### 🕗 New York time on alerts — VPS build (added 2026-12-09)
+>
+> Every Telegram message (and notification and journal line) from the VPS
+> build is now stamped in **New York time** (EST, or EDT under US daylight
+> saving), worked out from GMT, instead of the VPS machine's own clock. The
+> desktop build keeps its PC's local time. Trading logic is unchanged.
+> Passes `mq5check.py` only; not compiled in MetaEditor, not deployed.
+> Pre-change file: `archives/ichimoku-h4-m1-vps-ea-archived20261209.mq5`;
+> notes §83.
+>
 > ### 📄 Telegram settings file fallback — VPS build (added 2026-12-08)
 >
 > If `InpTelegramToken` or `InpTelegramChatId` is empty, the VPS build now
@@ -233,7 +243,9 @@ always-on box:
   key-level TP / hold notices, reversals, failed orders and the "positions
   still open — will retry" warning — is also posted to a Telegram chat, plus
   one "EA started" message on every attach/restart. It is off until both
-  inputs are set; the desktop build does not have it.
+  inputs are set; the desktop build does not have it. Since 2026-12-09 the
+  time at the start of each message is New York time (EST/EDT), not the
+  VPS clock.
 
   1. In Telegram, message **@BotFather** → `/newbot` → copy the token.
   2. Send your new bot any message, then open
@@ -1229,6 +1241,7 @@ re-read:
 |------|------------|
 | `ichimoku-h4-m1-vps-ea-archived20261201.mq5` | The VPS build as it stood before the **§75 HTF key-level TP was merged** (2026-12-01); magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20261201.mq5` | Its desktop twin from the same change (magic `20260860`) |
+| `ichimoku-h4-m1-vps-ea-archived20261209.mq5` | The VPS build as it stood before **New York time on alerts** (2026-12-09; VPS only, no desktop twin) — includes the not-yet-deployed §79 file fallback; magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20261208.mq5` | The VPS build as it stood before the **Telegram settings file fallback** (2026-12-08; VPS only, no desktop twin); magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20261202.mq5` | The VPS build as it stood before the **Telegram alert copy** was added (2026-12-02; VPS only, no desktop twin); magic `20260858` |
 | `ichimoku-h4-m1-vps-ea-archived20260923.mq5` | The VPS build as it stood before the **M5 tier was dropped** on 2026-09-23 — five tradable tiers (M5–H4), M1-strict cloud bias, robustness pack; magic `20260858` |
