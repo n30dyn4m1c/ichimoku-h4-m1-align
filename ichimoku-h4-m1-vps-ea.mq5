@@ -1,4 +1,11 @@
 //+------------------------------------------------------------------+
+//| 2026-12-09: NEW YORK TIME on alerts (user instruction, VPS only). |
+//| PCTime(), which stamps every Telegram message, notification and   |
+//| journal line, now gives US Eastern time (EST/EDT with US daylight |
+//| saving, from TimeGMT()) instead of the VPS machine's local clock. |
+//| Trading logic unchanged. Pre-change build: archives/*-20261209.   |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| 2026-12-08: TELEGRAM FILE FALLBACK (user instruction, VPS only).  |
 //| When InpTelegramToken or InpTelegramChatId is empty, OnInit reads |
 //| it from MQL5/Files/telegram.txt (lines token=... and chat_id=...; |
@@ -952,10 +959,40 @@ bool InCloudTouch(int s, int tfIdx, int dir)
 // Utility Functions
 //==============================================================
 
+// Unix time of the n-th Sunday (n >= 1) of a month, at 00:00.
+datetime NthSunday(const int year, const int mon, const int n)
+{
+   MqlDateTime d;
+   ZeroMemory(d);
+   d.year = year; d.mon = mon; d.day = 1;
+   datetime first = StructToTime(d);
+   TimeToStruct(first, d);                          // fills day_of_week
+   int day = 1 + (7 - d.day_of_week) % 7 + 7 * (n - 1);
+   return first + (datetime)((day - 1) * 86400);
+}
+
+// New York local time (US Eastern) from GMT: EST = GMT-5, EDT = GMT-4 from
+// 02:00 local on the second Sunday of March (07:00 GMT) to 02:00 local on
+// the first Sunday of November (06:00 GMT). Independent of the VPS clock's
+// time zone and of the broker's server time.
+datetime NewYorkTime()
+{
+   datetime gmt = TimeGMT();
+   MqlDateTime g;
+   TimeToStruct(gmt, g);
+   datetime dstOn  = NthSunday(g.year, 3, 2)  + 7 * 3600;
+   datetime dstOff = NthSunday(g.year, 11, 1) + 6 * 3600;
+   bool dst = gmt >= dstOn && gmt < dstOff;
+   return gmt - (dst ? 4 : 5) * 3600;
+}
+
+// Clock time stamped on every alert, Telegram message and log line.
+// 2026-12-09: New York time (was TimeLocal(), the VPS clock), at the
+// user's request — the desktop build keeps its PC's local time.
 string PCTime()
 {
    MqlDateTime dt;
-   TimeToStruct(TimeLocal(), dt);
+   TimeToStruct(NewYorkTime(), dt);
    int h = dt.hour;
    string ampm = (h >= 12) ? "PM" : "AM";
    if(h == 0) h = 12;

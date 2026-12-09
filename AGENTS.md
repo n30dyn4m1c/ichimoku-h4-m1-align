@@ -36,6 +36,12 @@ Both are the **M1-strict cloud-bias** bottom-up stack: on M1 the cloud twist
 future cloud; M5 and above only look at the future cloud. What has changed in
 them, newest first (each pre-change pair is in `archives/` under that date):
 
+- **2026-12-09 — New York time on alerts, VPS build only** (user
+  instruction): `PCTime()`, which stamps every Telegram message,
+  notification and journal line, gives US Eastern time (EST/EDT, from
+  `TimeGMT()` via `NewYorkTime()` / `NthSunday()`) instead of the VPS
+  machine's clock. Notes §83. Archive:
+  `ichimoku-h4-m1-vps-ea-archived20261209.mq5` (no desktop twin).
 - **2026-12-08 — Telegram settings file fallback, VPS build only** (user
   instruction): when `InpTelegramToken` / `InpTelegramChatId` is empty,
   `LoadTelegramConfig()` reads it from `MQL5/Files/telegram.txt` on the VPS,
@@ -80,6 +86,9 @@ intended differences are:
    `UrlEncode()` / `Telegram()`, the `Telegram(...)` calls and the
    "EA started" message in `OnInit()`, plus `LoadTelegramConfig()`, its
    `tgToken` / `tgChat` globals and the `TG_FILE` define (2026-12-08).
+5. the clock on the message timestamps: the VPS build's `PCTime()` gives
+   New York time (`NewYorkTime()` / `NthSunday()`, 2026-12-09); the
+   desktop build's gives the PC's local time.
 
 `diff` the two files after any change and confirm nothing else has drifted.
 A new alert message in one build needs its counterpart in the other
