@@ -49,3 +49,21 @@ These are simulator results on one feed and should be confirmed: MT5 real ticks 
 - The paper's headline cannot be "a profitable bottom-up rule". The data supports a different one: *a multi-timeframe Ichimoku alignment rule whose gross edge is small and positive over 2010–2026, disappears after realistic costs except in the 2025–26 gold trend, and is not improved by building the chain bottom-up rather than top-down.* That is a publishable, honest negative or regime-dependent result for JTA (PAPER-PLAN §5.5 already names it as the fallback). It is a change of thesis, and the author should decide it.
 - R3 (baselines, especially TSMOM and buy-and-hold) and the regime split now matter more. The question becomes whether the 2025–26 edge is anything beyond trend exposure.
 - Before anything is written, check the regime result on the live account's own spread history (Q6) and with one MT5 real-tick holdout year (R7).
+
+## Run 2026-12-09-trend — the trend-only scope (author's decision, 2026-12-09)
+
+**Scope decided by the author after R2/R4:** the strategy is for trending markets in gold only. It is not to be used while higher-timeframe prices are consolidating or inside the cloud. H4 is the minimum trend timeframe, and the H1 stand-in stays in the rule. S1's gates already require H4 (or the H1 stand-in) to be aligned at entry, and the holdout still lost money (above), so the test of this scope adds the next timeframe up. **T_d1trend** is S1 plus `d1_all`: every tier needs D1 aligned in the trade's direction, meaning D1 price and chikou clear of tenkan, kijun and cloud. Before, only the H4 tier needed it. The H1 stand-in is kept. Simulator sha256 `e9b863a8c9501608864578213270209e6e51b4d0ed96a575810255798a3e0441` (git blob `f5ccb48992ce6e9737b2924682c8ebe98d3c5a24`). With the switch off it is still trade-for-trade identical to the frozen simulator (26,604 trades, re-checked).
+
+| Fixed 0.1 lot | Holdout 2010–2023-03 | Development 2023-04–2026-11 |
+|---|---|---|
+| S1, $0.30 spread | 0.93 [0.87, 0.99], 20,845 trades, −$0.13/oz | 1.28 [1.05, 1.57], 5,759 trades, +$1.19/oz |
+| **T_d1trend, $0.30 spread** | **1.03 [0.91, 1.17]**, 8,061 trades, +$0.07/oz | **1.64 [1.17, 2.18]**, 2,699 trades, +$2.42/oz |
+| T_d1trend, no spread | 1.20 [1.06, 1.36], +$0.35/oz | 1.73 [1.24, 2.28], +$2.61/oz |
+
+T_d1trend by year (PF, $0.30): 2010 0.64 · 2011 1.13 · 2012 0.98 · 2013 1.41 · 2014 1.02 · 2015 0.89 · 2016 1.28 · 2017 0.99 · 2018 0.94 · 2019 0.98 · 2020 0.87 · 2021 1.15 · 2022 1.11 · 2023 1.18 · 2024 1.32 · 2025 1.88 · 2026 1.73. Holdout by tier: H4 1.20 (647, unchanged, since that tier already needed D1) · H1 1.06 (1,552) · M30 1.00 (2,313) · M15 0.96 (3,549).
+
+**Reading.**
+1. Requiring a D1 trend removes about 60% of the trades. Those were the losing ones: they opened while D1 was flat or against the trade, which is the HTF consolidation the author excludes. The gross holdout edge roughly doubles, from +$0.17 to +$0.35/oz, and the holdout turns from a net loss to about break-even after a $0.30 spread. Every year from 2021 to 2026 is above 1.
+2. The net holdout edge is still not statistically different from zero: its CI is [0.91, 1.17]. The gross edge is (CI above 1). Costs decide the case, so R5 (cost grid, price-proportional spread, swaps) is now the deciding run.
+3. **Honest disclosure for the paper:** this scope was chosen after the holdout had been looked at, although it states a usage rule the author applies anyway. The holdout is therefore no longer fully clean for T_d1trend. The clean test is the pre-registered forward test, so the protocol should fix this trend scope **before** it is approved (it is still a draft). Cross-asset runs (R8) on instruments never examined would also be clean.
+4. Nothing here changes an EA. In the live VPS build, D1 gates only the H4 tier. Applying `d1_all` to the live EA is a production change, made only on the author's explicit instruction.

@@ -1,7 +1,7 @@
 # Paper & Submission Plan — Bottom-Up Multi-Timeframe Ichimoku Bias Stack
 
 **Version:** 1.2 · 2026-12-08 (scope narrowed to one concept, the bottom-up alignment; out-of-scope ideas moved to `FUTURE-PAPERS.md`; user decision) · 1.1 · 2026-12-08 (target set to the Journal of Technical Analysis, user decision) · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
-**Phase 2 (execution) started 2026-12-09:** first results in `RESULTS.md` (R2, R4). They contradict the planned headline; see RESULTS.md "Consequences" before writing anything.
+**Phase 2 (execution) started 2026-12-09:** first results in `RESULTS.md` (R2, R4). They contradict the planned headline; see RESULTS.md "Consequences" before writing anything. **Scope decided by the author 2026-12-09:** the rule is a trend-market rule for gold. It is not for HTF consolidation or price in the cloud, H4 is the minimum trend and the H1 stand-in is kept. Its objective test (D1 trend for every tier) is in RESULTS.md "Run 2026-12-09-trend".
 **Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list), `FREEZE.md` (S1/S2 hashes, R1 done 2026-12-08), `FORWARD-TEST-PROTOCOL.md` (pre-registration draft, rank-1 experiment), `FUTURE-PAPERS.md` (ideas moved out of this paper). This plan is the primary deliverable named in SPECS.md.
 
 **How to read it.** Section 1 is the one-page summary. Sections 2 to 5 are the working detail, in the order you will need them. Section 6 lists what is unknown and checks the plan against SPECS.md. Appendix A is the claim-traceability table, Appendix B the repo inconsistencies the paper must not inherit, and Appendix C the literature to cite.

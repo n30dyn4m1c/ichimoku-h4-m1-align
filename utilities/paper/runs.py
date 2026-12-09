@@ -39,6 +39,10 @@ VARIANTS = {                                  # name: (switches, what it tests)
     "cloud_tier": (dict(cloud_mode=2), "cloud-twist gate on the tier TF only"),
     "cloud_now": (dict(cloud_mode=3), "cloud-twist gate: current + future cloud, tier TF and TF below"),
     "m5_base": (dict(chain_base=1), "no M1 in the chain (chain starts at M5, as notes §54)"),
+    # Trend-only scope (author, 2026-12-09): the rule is for trending HTFs, not for HTF consolidation
+    # or price in the cloud; the H1 stand-in stays. Objective test: D1 price and chikou clear of
+    # tenkan, kijun and cloud in the trade's direction, for every tier.
+    "T_d1trend": (dict(d1_all=True), "trend-only: D1 aligned for every tier (H1 stand-in kept)"),
 }
 
 

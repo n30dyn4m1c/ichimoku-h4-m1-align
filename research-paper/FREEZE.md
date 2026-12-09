@@ -70,3 +70,4 @@ A tag is not created in the cloud session that wrote this file: it pushes only t
 | Date | `vpssim.py` sha256 | git blob | Change | Check |
 |---|---|---|---|---|
 | 2026-12-09 | `059b7140dcfb906258b4dbb785726067de1b513fde483c3da28f536da166fb9d` | `59ed261ab73091c8c3bef4ce949b678183fe1c10` | Notes §80–§82 switches (made before this date), plus the paper switches `td_top`, `no_h1s`, `no_d1` and `cloud_mode` (§84), all off by default | Same 26,604 trades as the frozen file, 2010–2026, fixed lot (`utilities/paper/runs.py --regress`); `RESULTS.md` |
+| 2026-12-09 | `e9b863a8c9501608864578213270209e6e51b4d0ed96a575810255798a3e0441` | `f5ccb48992ce6e9737b2924682c8ebe98d3c5a24` | Switch `d1_all` (trend-only scope, RESULTS.md), off by default | Same 26,604 trades as the frozen file, re-run |

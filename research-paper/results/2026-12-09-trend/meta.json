@@ -1,0 +1,30 @@
+{
+ "run_id": "2026-12-09-trend",
+ "created": "2026-12-09T22:07:45",
+ "git": "328f78f002d52a1eb890ae8a636cab96b463931e",
+ "vpssim_sha256": "e9b863a8c9501608864578213270209e6e51b4d0ed96a575810255798a3e0441",
+ "runs_sha256": "4d6c41f93b7255c24a065b87d23aa6283f8d5a9bcd3dcac9b78e3bf0d238fbfd",
+ "data": "XAUUSD-long.pkl",
+ "data_sha256": "548ab92ff3da2f56167a16451af4fb15e2e868c3cd1162561a633decb65e2602",
+ "data_first": "2009-03-16 00:00:00",
+ "data_last": "2026-11-13 23:58:00",
+ "period": [
+  "2010-01-01",
+  "2026-11-13 23:58:00"
+ ],
+ "spread": 0.3,
+ "lot": 0.1,
+ "source": "[SIM]",
+ "variants": {
+  "S1": {
+   "switches": {},
+   "what": "frozen S1 (live logic of 2026-09-23)"
+  },
+  "T_d1trend": {
+   "switches": {
+    "d1_all": true
+   },
+   "what": "trend-only: D1 aligned for every tier (H1 stand-in kept)"
+  }
+ }
+}

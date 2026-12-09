@@ -44,7 +44,10 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] Weekly: export each arm's history, commit SHA-256 lines to `forward-test/LOG.md`.
 - [x] R2 Run S1 on gold 2010–2022 at a fixed lot (2026-12-09, `RESULTS.md`): holdout PF 0.93 [0.87, 0.99] at $0.30, 1.10 gross. **No net edge outside 2025–26.**
 - [x] R4 top-down vs bottom-up head-to-head (2026-12-09, `RESULTS.md`): top-down ≥ bottom-up in both periods, CIs overlap; the two differ only on M15/M30.
-- [ ] **Author decision:** re-frame the thesis given R2/R4 (RESULTS.md "Consequences"): regime-dependent / negative result vs. stop.
+- [x] **Author decision (2026-12-09):** the strategy is scoped to trending gold markets: not for HTF consolidation or price inside the cloud, with H4 as the minimum trend and the H1 stand-in kept. Tested as `T_d1trend` (D1 aligned for every tier): holdout PF 0.93 → 1.03, development 1.28 → 1.64 (RESULTS.md).
+- [ ] Decide whether the paper's system is S1 or S1 + D1 trend for every tier (`T_d1trend`), and whether to freeze a T_d1trend EA file (an experiment copy, never the VPS build without an explicit instruction).
+- [ ] Before approving the forward-test protocol, add the trend scope and a T_d1trend hypothesis (the clean test of a rule chosen after the holdout was seen).
+- [ ] Try other objective definitions of "HTF consolidating" (e.g. D1 inside its cloud, H4 kumo dwell, flat D1 kijun) only as pre-declared sensitivity checks, not as a search.
 - [ ] R6 first item: paired weekly test of top-down vs S1 on the same weeks.
 - [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
 - [x] R4 Other ablations: H1 stand-in off, D1 filter off, cloud-gate variants, M5 base (2026-12-09, `RESULTS.md`). Still to run: kumo-close vs kumo-touch exit.
