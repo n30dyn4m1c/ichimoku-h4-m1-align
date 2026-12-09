@@ -48,11 +48,11 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] Decide whether the paper's system is S1 or S1 + D1 trend for every tier (`T_d1trend`), and whether to freeze a T_d1trend EA file (an experiment copy, never the VPS build without an explicit instruction).
 - [ ] Before approving the forward-test protocol, add the trend scope and a T_d1trend hypothesis (the clean test of a rule chosen after the holdout was seen).
 - [ ] Try other objective definitions of "HTF consolidating" (e.g. D1 inside its cloud, H4 kumo dwell, flat D1 kijun) only as pre-declared sensitivity checks, not as a search.
-- [ ] R6 first item: paired weekly test of top-down vs S1 on the same weeks.
-- [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
+- [x] Paired weekly test of top-down vs S1 (holdout +$3.41/week, p < 0.001; development n.s.).
+- [x] R3 baselines (2026-12-09, RESULTS.md): buy-and-hold, TSMOM 63/252, MA 50/200, alpha regression, matched top-down (R4). Still to do: single-TF Ichimoku, random entry with the same exits (needs an entry-loop switch), archived top-down build with its own exits.
 - [x] R4 Other ablations: H1 stand-in off, D1 filter off, cloud-gate variants, M5 base (2026-12-09, `RESULTS.md`). Still to run: kumo-close vs kumo-touch exit.
-- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread. Include a spread proportional to price (holdout gross edge is ~$0.17/oz, below the $0.30 constant spread). (Costs stay in scope: they decide whether the signal has a net edge.)
-- [ ] R6 Statistical pack: block bootstrap, deflated Sharpe, SPA/Reality Check, PBO, placebos.
+- [x] R5 cost grid, price-proportional spread, swaps post hoc (2026-12-09): holdout break-even spread S1 $0.17, T_d1trend $0.37; swaps negligible (0.2 nights per trade). Needs XM's real GOLDm# spread and swap history (Q6) to settle. (Costs stay in scope: they decide whether the signal has a net edge.)
+- [x] R6 part 1 (2026-12-09): block bootstrap CIs, paired weekly tests, deflated Sharpe (trial range), time-shifted H4/D1 placebo, vol regimes. Still to do: SPA/Reality Check and PBO (need E7), more placebo draws (≥ 100) for the final paper.
 - [ ] E7 Build the variant census (every experiment, data used, verdict) for the multiple-testing disclosure.
 - [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Add one holdout year (e.g. 2018 or 2021) to confirm the R2 result. Sizing rows moved to FUTURE-PAPERS A.
 - [ ] R8, R9, R11, R13 Cross-asset, second data feed, forward log, Ichimoku period sensitivity. (R10 live shortfall and R12 S2 in MT5 moved to FUTURE-PAPERS C and B.)

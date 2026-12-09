@@ -925,6 +925,7 @@ python3 utilities/vps-sim/vpssim.py roll --start-eq 100 --recommended --risk-sca
 python3 utilities/vps-sim/validate.py matrix                  # §74: baseline vs each switch vs combined, per year
 python3 utilities/vps-sim/vpssim.py --help
 python3 utilities/paper/runs.py                               # §84: paper runs R2/R4 (needs download.py --from-year 2009 --out XAUUSD-long)
+python3 utilities/paper/tests.py all                          # §84: paper tests (costs, swaps, placebo, baselines, statistics)
 ```
 
 - **Revamp switches (notes §73–74).** Every switch of

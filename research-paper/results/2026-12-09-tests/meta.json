@@ -1,0 +1,34 @@
+{
+ "run_id": "2026-12-09-tests",
+ "created": "2026-12-09T22:11:36",
+ "parts": [
+  "costs",
+  "swaps",
+  "placebo",
+  "baselines",
+  "stats",
+  "regimes"
+ ],
+ "vpssim_sha256": "e9b863a8c9501608864578213270209e6e51b4d0ed96a575810255798a3e0441",
+ "runs_sha256": "4d6c41f93b7255c24a065b87d23aa6283f8d5a9bcd3dcac9b78e3bf0d238fbfd",
+ "tests_sha256": "b2e7f9faba47cb7bd622109cdf7ecb7a02d6a7c38c7d30f59a3c0a66482e1b8e",
+ "data_sha256": "548ab92ff3da2f56167a16451af4fb15e2e868c3cd1162561a633decb65e2602",
+ "systems": {
+  "S1": {},
+  "T_d1trend": {
+   "d1_all": true
+  }
+ },
+ "placebos": 20,
+ "source": "[SIM]",
+ "break_even": {
+  "S1": {
+   "holdout": 0.17005266966113253,
+   "development": null
+  },
+  "T_d1trend": {
+   "holdout": 0.3731475569356457,
+   "development": null
+  }
+ }
+}
