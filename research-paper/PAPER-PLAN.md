@@ -14,7 +14,9 @@
 
 **What the paper should be.** Not "an EA that turned $100 into $14,000". That figure is a single compounded path [MT5, §47], it ruins the same account in 2024 [MT5, §50], and reviewers will reject it on sight. The defensible paper is:
 
-> *A bottom-up, multi-timeframe Ichimoku alignment rule on intraday gold: specification, ablation of its components, comparison with top-down alignment, and the regime dependence of its edge.*
+> *A multi-timeframe Ichimoku alignment rule for trending gold markets: specification, ablation of its components, comparison with top-down alignment, and the evidence that its edge exists only in higher-timeframe trends.*
+
+**Applicability (author's decision, 2026-12-09):** the paper states plainly that the rule is **for gold in trending markets only**. It is not meant for consolidation, ranging conditions or higher-timeframe price inside the cloud. H4 is the minimum trend timeframe, with price and chikou clear, and the H1 stand-in is kept. The paper reports two systems: S1, the frozen rule as traded, and **T_d1trend**, S1 with D1 also required to trend for every tier. T_d1trend is the objective, testable form of the trend-only scope (RESULTS.md). It must also say that this scope was fixed after the 2010–2023 holdout had been examined, so the forward test is its clean test.
 
 **Scope (decided 2026-12-08 by the author): one concept.** The paper introduces only the bottom-up multi-timeframe alignment. Position sizing and risk, the key-level exit (S2), live implementation and the other side topics are moved to `FUTURE-PAPERS.md`. Every result is at a fixed lot, so it measures the signal and nothing else; S1's exits are stated once as part of the rule and are not studied or tuned. The paper says that risk management is out of scope and left to later work.
 
@@ -41,7 +43,7 @@ This paper studies **S1 only**. S2 stays frozen for the key-level follow-on pape
 
 ## 2. Recommended paper outline
 
-Working title: **"Bottom-Up Multi-Timeframe Ichimoku Alignment in Intraday Gold: Specification, Ablation and Out-of-Sample Evidence"**
+Working title: **"Multi-Timeframe Ichimoku Alignment for Trending Gold Markets: Specification, Ablation and Out-of-Sample Evidence"** (earlier: "Bottom-Up Multi-Timeframe Ichimoku Alignment in Intraday Gold …"; changed 2026-12-09 after R2/R4 and the author's trend-only scope)
 
 Target length: **at most 20 pages** for JTA, aiming for 15 to 18, plus a statistical supplement. Page budget: introduction and literature 2; rule specification 4; evolution, ablations and the top-down comparison 4; out-of-sample, costs and regimes 4.5; limitations and conclusion 1.5.
 
@@ -59,7 +61,7 @@ Four sentences: the rule; the data (XAUUSD M1 2010 to 2026 plus MT5 real ticks 2
   - C3. Out-of-sample and cross-asset evidence for the frozen rule, with costs and multiple-testing adjustment (section 2.8).
   - C4. ~~Signal versus money management~~ — moved to `FUTURE-PAPERS.md` A (2026-12-08).
   - C5. An open, calibrated simulator and full reproduction package (supports C1–C3; not a separate concept).
-- **Key claim to make cautiously:** "the entry rule shows a positive fixed-lot edge on gold in 2024 to 2026 that did not exist in 2023". Do not claim a general edge until the 2010 to 2022 and cross-asset runs exist.
+- **Key claim to make cautiously (revised 2026-12-09):** "used only when the higher timeframes trend, the rule has a small positive gross edge on gold over 2010–2023 and a larger one in the 2023–26 trend; whether it survives costs depends on the spread". Never present it as a rule for all market conditions. See RESULTS.md for the numbers and their CIs.
 
 ### 2.3 Related literature (about 1.5 pages)
 Four strands (Appendix C has the references):
@@ -141,7 +143,7 @@ This is the section that decides acceptance. It does not exist yet; everything i
 The former sections 2.9 (position sizing and survival), 2.10 (live implementation) and 2.11 (the key-level exit, S2) are in `FUTURE-PAPERS.md` A, C and B. The numbers 2.9 to 2.11 are kept free so that references to 2.12 and 2.13 stay valid.
 
 ### 2.12 Discussion, limitations, conclusion
-Limitations to state up front: one instrument for development; one broker; constant-spread simulation; no swaps; heavy iteration on the same data; one fixed set of exits; position sizing and risk not studied (later work). Conclusion: what bottom-up alignment adds over top-down and single-timeframe rules, and the regime dependence of its edge.
+Limitations to state up front: **a rule for gold trends only, by design (not for consolidating or ranging markets, or price inside the HTF cloud), and the trend scope was fixed after the holdout was seen**; one instrument; one broker; constant-spread simulation; no swaps; heavy iteration on the same data; one fixed set of exits; position sizing and risk not studied (later work). Conclusion: what bottom-up alignment adds over top-down and single-timeframe rules, and the regime dependence of its edge.
 
 ### 2.13 Reproducibility statement and appendices
 - Tag the repo at the frozen commit; archive it on Zenodo for a DOI. Include the exact S1 source file, the simulator, `validate.py`, run scripts, and result tables. Market data cannot be redistributed (HistData and broker terms); give download scripts (`download.py`) and checksums.

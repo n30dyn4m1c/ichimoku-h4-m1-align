@@ -6,6 +6,8 @@ Produce a rigorous, self-contained plan for writing and submitting a paper on th
 ## Scope (decided 2026-12-08 by the author)
 The first paper introduces **one concept: the bottom-up multi-timeframe Ichimoku alignment**. Position sizing, risk, the key-level exit (S2), live implementation and other side topics are out of scope and kept in `FUTURE-PAPERS.md` for later papers. Results are at a fixed lot; the exits are part of the fixed rule and are not studied.
 
+**Applicability (decided 2026-12-09 by the author):** the paper states that the strategy is for **gold in trending markets**. It is not for consolidation, ranging markets or higher-timeframe price inside the cloud. H4 is the minimum trend, with price and chikou clear, and the H1 stand-in is kept. Tested objectively as T_d1trend (D1 trend for every tier; `RESULTS.md`).
+
 ## Ownership
 You own the framing, structure, claims emphasis, success criteria refinement, journal targeting, and prioritization of future work. The repository (README, live VPS EA `ichimoku-h4-m1-vps-ea.mq5`, ICHIMOKU-THEORIES.md, experiments/, utilities/, notes, and archives) is primary source material and inspiration only. Do not invent performance numbers; extract or clearly flag what must be re-extracted/re-run.
 
