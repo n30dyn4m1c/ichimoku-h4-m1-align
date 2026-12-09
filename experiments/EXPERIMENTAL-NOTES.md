@@ -9475,3 +9475,72 @@ pairs; the EA is not worth forward-testing on them as it stands. The
 experimental file is there for an MT5 real-tick test to confirm or refute the
 sim (an XM real-tick run is the reference, §69); a forex version would need a
 different exit for the kumo touch, not different symbol settings.
+
+## 82. Yen crosses — the live VPS EA on EURJPY and GBPJPY
+
+**No new EA.** The §81 file `experiments/experimental-forex-majors-vps-ea.mq5`
+(magic `20260898`) runs these pairs with `Symbols = EURJPYm#,GBPJPYm#`: its
+point inputs mean the same in pips on a 3-digit yen pair (30 points = 3 pips,
+slippage 1 pip, BE cover 1.5 pips) and its lot sizing uses the tick value, so
+MT5 converts the yen P/L. With the default `InpRiskSplitSymbols` the two pairs
+run at half the live risk each. Note that 3 pips is tight for GBPJPY, whose
+spread often sits near 2–3 pips: the entry gate would block more often there.
+
+User request (2026-12-09), after §81 and the question of why gold suits the
+EA: backtest EURJPY and GBPJPY. **Simulated only** (`vpssim.py` screening);
+not run in the MT5 tester.
+
+### Why gold suits the EA (measured 2026-12-09, same data window)
+
+| | Net move | Spread / mean M15 range | H4 efficiency (26) | H4 variance ratio (26) | H4 alignment: +2 ATR before −1 ATR |
+|---|---|---|---|---|---|
+| XAUUSD | +94% | **5.5%** | 0.20 | **1.01** | 37% |
+| EURUSD | +1% | 16.3% | 0.19 | 0.92 | 34% |
+| GBPUSD | +7% | 19.6% | 0.18 | 0.89 | 32% |
+| USDCHF | −7% | 27.4% | 0.18 | 0.98 | 34% |
+| EURJPY | +20% | 12.9% | 0.19 | 0.87 | 31% |
+| GBPJPY | +27% | 17.1% | 0.18 | 0.91 | 31% |
+
+Gold's fixed-lot edge is almost all **longs in its 2023–26 rally** (long PF
+1.15 / 1.28 / 1.70 / 2.04 by year; shorts 0.81 / 0.68 / 0.84 / 1.36), on a
+spread 3–5× cheaper relative to its range than any of the forex pairs. Its
+trendiness without the drift is only slightly better (variance ratio 1.01 vs
+0.87–0.98). So the EA rewards a sustained one-way trend plus a small
+spread/range, and the live gold edge depends on that regime holding.
+
+### Simulation (2026-12-09)
+
+`utilities/vps-sim/forex_study.py --set jpy`, tables in
+`utilities/vps-sim/results/2026-12-09-jpy/`. `vpssim.py`'s `usd_base` is now
+one case of a per-minute conversion array `CONV` (USD per quote unit): 1 for a
+USD quote, 1 / price for `usd_base`, and 1 / USDJPY for `conv_pair="USDJPY"`
+(new switch and `--conv-pair`; USDJPY must be downloaded). The margin, sizing
+distance and P/L all use it. The §81 tables reproduce exactly and `calibrate`
+is unchanged. `forex_study.py` gained `--set majors|jpy`, and a stress run
+whose spread is above the entry gate now runs with the gate off (the §81
+stress was not affected). **Assumed** spreads: EURJPY 1.5 pips, GBPJPY 2.5
+pips. Point 0.001, sizing and other caveats as §81. Pips here are true pips.
+
+| Fixed min lot, PF (trades) | 2023 | 2024 | 2025 | 2026 | 2023-26 | pips | at zero spread |
+|---|---|---|---|---|---|---|---|
+| EURJPY | 0.82 (884) | 0.91 (1437) | 0.87 (1466) | 0.65 (1049) | **0.83** | −8,804 | 0.95 |
+| GBPJPY | 0.99 (846) | 0.83 (1342) | 0.55 (1077) | 0.80 (1046) | **0.76** | −15,371 | 0.90 |
+
+- **Below 1 even at zero spread**, which is worse than the majors (about 1.0
+  there). H1+H4 only: 0.81 / 0.70 (0.86 / 0.76 at zero spread).
+- **Both directions lose.** EURJPY longs 0.83 / 0.77 / 1.00 / 0.60 by year,
+  shorts 0.80 / 1.25 / 0.64 / 0.73; GBPJPY longs 1.11 / 0.73 / 0.61 / 0.74,
+  shorts 0.75 / 1.12 / 0.39 / 0.88. The yen crosses rose 20–27% over the
+  window, but in sharp swings that mean-revert on H4 (variance ratio
+  0.87 / 0.91), so the H4 bias keeps flipping into the wrong side.
+- **Kumo-touch exits** cost 46,300 (EURJPY) and 58,600 (GBPJPY) pips against
+  +26,600 / +30,900 from BE/trail stops. Every trend tier is below 1 (H4 0.93
+  / 0.69), and unlike the majors the §75 reversals lose too (rH1 0.54 / 0.78).
+- **From $100:** ruined in all 8 pair-years at live risk. At half risk (the
+  two-pair split) every pair-year ends below $100 and GBPJPY is ruined in
+  2024 and 2025; rolling 12-month starts are ruined 19% (EURJPY) and 74%
+  (GBPJPY) of the time.
+
+**Verdict:** no edge on EURJPY or GBPJPY on this screening, so not worth
+forward-testing as the EA stands. Of the five forex pairs screened (§81, §82),
+none matches gold.
