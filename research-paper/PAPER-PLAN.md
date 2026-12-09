@@ -1,6 +1,7 @@
 # Paper & Submission Plan — Bottom-Up Multi-Timeframe Ichimoku Bias Stack
 
 **Version:** 1.2 · 2026-12-08 (scope narrowed to one concept, the bottom-up alignment; out-of-scope ideas moved to `FUTURE-PAPERS.md`; user decision) · 1.1 · 2026-12-08 (target set to the Journal of Technical Analysis, user decision) · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
+**Phase 2 (execution) started 2026-12-09:** first results in `RESULTS.md` (R2, R4). They contradict the planned headline; see RESULTS.md "Consequences" before writing anything.
 **Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list), `FREEZE.md` (S1/S2 hashes, R1 done 2026-12-08), `FORWARD-TEST-PROTOCOL.md` (pre-registration draft, rank-1 experiment), `FUTURE-PAPERS.md` (ideas moved out of this paper). This plan is the primary deliverable named in SPECS.md.
 
 **How to read it.** Section 1 is the one-page summary. Sections 2 to 5 are the working detail, in the order you will need them. Section 6 lists what is unknown and checks the plan against SPECS.md. Appendix A is the claim-traceability table, Appendix B the repo inconsistencies the paper must not inherit, and Appendix C the literature to cite.
@@ -329,15 +330,15 @@ No MT5 runs for 2023 or earlier; no ablation for the H1 stand-in, D1 filter, clo
 | # | Claim the paper may make | Evidence | Status |
 |---|---|---|---|
 | A1 | Dropping the M5 tier raised PF at unchanged net | §48 [MT5] | Supported in-sample (2026) and on 2025 |
-| A2 | M1 at the chain's foot filters weak entries | §54 [MT5] | Supported in-sample |
+| A2 | M1 at the chain's foot filters weak entries | §54 [MT5]; RESULTS.md R4 [SIM] | Supported in-sample [MT5] and on the 2010–2023 holdout [SIM] |
 | A3 | Higher tiers carry more edge per trade | §47, §50 [MT5]; §69 [SIM] | Supported, with 2024 exceptions for M15/M30 |
-| A4 | The entry edge is regime-dependent (none in 2023) | §69 [SIM] | Needs MT5 2023 and 2010–2022 runs |
+| A4 | The entry edge is regime-dependent (none in 2023) | §69 [SIM]; RESULTS.md R2 [SIM] | Supported in the simulator, 2010–2023-03: PF 0.93 net, 1.10 gross. Needs an MT5 holdout year |
 | A5 | *Moved to `FUTURE-PAPERS.md` A* | — | Out of scope |
 | A6 | *Moved to `FUTURE-PAPERS.md` A* | — | Out of scope |
 | A7 | Scalping exits do not add value | §47 [MT5] | Supported |
 | A8 | *Moved to `FUTURE-PAPERS.md` B* | — | Out of scope |
-| A9 | Bottom-up beats top-down | none | **Unsupported; must run** |
-| A10 | H1 stand-in improves the system | none | **Unsupported; must run** |
+| A9 | Bottom-up beats top-down | RESULTS.md R4 [SIM] | **Not supported:** top-down ≥ bottom-up in both periods, CIs overlap |
+| A10 | H1 stand-in improves the system | RESULTS.md R4 [SIM] | **Not supported:** removing it raises PF in both periods |
 | A11 | $100 → about $13,500 in 2026 to 09-19 | §47 [MT5] ($13,681 one-minute OHLC; $13,464 real ticks) | True but a single compounded path; not reported in this paper (sizing material, `FUTURE-PAPERS.md` A) |
 | A12 | The simulator reproduces MT5 | §69 | Supported for 2024–25 and fixed-lot 2026; fails for compounded 2026 |
 

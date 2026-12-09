@@ -157,7 +157,7 @@ Both builds carry their own magic number, so they can run on the same account
 - `experiments/` — experimental EAs, the MS-W1-D1 build, and [EXPERIMENTAL-NOTES.md](experiments/EXPERIMENTAL-NOTES.md)
 - `ICHIMOKU-THEORIES.md` — the time/wave/price theory research the filters are drawn from
 - `tools/` — `mt5-check.sh`, the weekday VPS health check, and `mt5-run.sh`, the launcher `mt5.service` runs
-- `utilities/` — deployment scripts, the Python monitor, the account-split simulator, the VPS EA simulator (`vps-sim/`, with the §74 validation harness `validate.py` and the §75 key-level study `keylevel_study.py`), the M1 chikou-liquidity and sweep simulators (`m1_chikou_liquidity_sim.py` §70, `m1_sweep_chikou_sim.py` §71) and `mq5-check/`, a g++ syntax check for `.mq5` files where there is no MetaEditor (not a compile)
+- `utilities/` — deployment scripts, the Python monitor, the account-split simulator, the VPS EA simulator (`vps-sim/`, with the §74 validation harness `validate.py` and the §75 key-level study `keylevel_study.py`), the M1 chikou-liquidity and sweep simulators (`m1_chikou_liquidity_sim.py` §70, `m1_sweep_chikou_sim.py` §71), `paper/runs.py` (§84, the research paper's holdout and ablation runs) and `mq5-check/`, a g++ syntax check for `.mq5` files where there is no MetaEditor (not a compile)
 
 > The repository is still named `ichimoku-h4-m1-align` after the original
 > top-down H4→M1 build. The name is kept so existing clones, deploy scripts
@@ -924,6 +924,7 @@ python3 utilities/vps-sim/forex_study.py --set jpy             # §82: EURJPY, G
 python3 utilities/vps-sim/vpssim.py roll --start-eq 100 --recommended --risk-scale 0.5   # the §74 revamp set
 python3 utilities/vps-sim/validate.py matrix                  # §74: baseline vs each switch vs combined, per year
 python3 utilities/vps-sim/vpssim.py --help
+python3 utilities/paper/runs.py                               # §84: paper runs R2/R4 (needs download.py --from-year 2009 --out XAUUSD-long)
 ```
 
 - **Revamp switches (notes §73–74).** Every switch of

@@ -42,14 +42,16 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] Author approves the protocol (or edits §3/§7 now), merges it: the merge date is the registration date. Decide on an OSF copy.
 - [ ] Set up demo accounts D1 (S1, this paper) and D2 (S2, future paper B) per protocol §3 (needs Q7); fill in protocol §9; start t0. Start D2 with D1 even though S2 is out of scope: its forward data can't be collected later.
 - [ ] Weekly: export each arm's history, commit SHA-256 lines to `forward-test/LOG.md`.
-- [ ] R2 Run S1 on gold 2010–2022 at a fixed lot (check HistData coverage first).
-- [ ] R4 top-down vs bottom-up head-to-head first: it is now the paper's main result.
+- [x] R2 Run S1 on gold 2010–2022 at a fixed lot (2026-12-09, `RESULTS.md`): holdout PF 0.93 [0.87, 0.99] at $0.30, 1.10 gross. **No net edge outside 2025–26.**
+- [x] R4 top-down vs bottom-up head-to-head (2026-12-09, `RESULTS.md`): top-down ≥ bottom-up in both periods, CIs overlap; the two differ only on M15/M30.
+- [ ] **Author decision:** re-frame the thesis given R2/R4 (RESULTS.md "Consequences"): regime-dependent / negative result vs. stop.
+- [ ] R6 first item: paired weekly test of top-down vs S1 on the same weeks.
 - [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
-- [ ] R4 Run the other missing ablations: H1 stand-in off, D1 filter off, cloud-gate variants.
-- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread. (Costs stay in scope: they decide whether the signal has a net edge.)
+- [x] R4 Other ablations: H1 stand-in off, D1 filter off, cloud-gate variants, M5 base (2026-12-09, `RESULTS.md`). Still to run: kumo-close vs kumo-touch exit.
+- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread. Include a spread proportional to price (holdout gross edge is ~$0.17/oz, below the $0.30 constant spread). (Costs stay in scope: they decide whether the signal has a net edge.)
 - [ ] R6 Statistical pack: block bootstrap, deflated Sharpe, SPA/Reality Check, PBO, placebos.
 - [ ] E7 Build the variant census (every experiment, data used, verdict) for the multiple-testing disclosure.
-- [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Sizing rows moved to FUTURE-PAPERS A.
+- [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Add one holdout year (e.g. 2018 or 2021) to confirm the R2 result. Sizing rows moved to FUTURE-PAPERS A.
 - [ ] R8, R9, R11, R13 Cross-asset, second data feed, forward log, Ichimoku period sensitivity. (R10 live shortfall and R12 S2 in MT5 moved to FUTURE-PAPERS C and B.)
 
 ## Later papers (see `FUTURE-PAPERS.md`)

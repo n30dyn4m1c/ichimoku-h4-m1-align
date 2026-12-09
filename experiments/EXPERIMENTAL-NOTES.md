@@ -9570,3 +9570,23 @@ clock, not the MT5 server time. Not an experiment: no trading logic changed.
   The DST rule, ported line for line to Python, matches the
   `America/New_York` zone at every 15 minutes of 2020–2030. Not compiled in
   MetaEditor, not deployed to the VPS.
+
+## 84. Paper runs R2 and R4 — S1 on the 2010–2023 gold holdout, and its ablations (simulated)
+
+**Date:** 2026-12-09. **What:** the first execution runs of the research paper (`research-paper/PAPER-PLAN.md` §3.2). Four simulator switches were added to `utilities/vps-sim/vpssim.py`, all off by default: `td_top` (top-down: every tier needs M1..H4 aligned), `no_h1s` (no H1 stand-in), `no_d1` (no D1 filter on the H4 tier) and `cloud_mode` (cloud-twist gate off / tier TF only / current + future). There is also a new run script, `utilities/paper/runs.py`. No EA file changed.
+
+**Verified:** with every switch off, the simulator gives the same 26,604 trades (2010–2026, fixed lot) as the frozen copy named in `research-paper/FREEZE.md`. **Simulated only** (HistData M1, constant spread, no swaps or slippage); nothing was compiled or run in MT5.
+
+**Result** (fixed 0.1 lot, $0.30 spread, PF with weekly block-bootstrap 95% CI):
+
+| | Holdout 2010 – 2023-03 | Development 2023-04 – 2026-11 |
+|---|---|---|
+| S1 (live logic of 2026-09-23) | 0.93 [0.87, 0.99], 20,845 trades | 1.28 [1.05, 1.57], 5,759 trades |
+| S1, no spread | 1.10 [1.03, 1.18] | 1.35 [1.12, 1.65] |
+| top-down | 0.99 [0.89, 1.09] | 1.35 [1.05, 1.68] |
+| H1 stand-in off | 0.96 | 1.33 |
+| M5-base chain (§54) | 0.91 | 1.23 |
+
+The live logic's signal has a small gross edge on 13 years it was never tuned on. A $0.30 spread removes it: 9 of the 13 holdout years have a PF below 1, and the net edge appears only in 2025–26. Top-down alignment scores at least as well as bottom-up. In this system the two differ only on the M15 and M30 tiers, because for H1 and H4 the H4 bias already demands full M1→H4 agreement. Dropping the H1 stand-in raises PF in both periods. Full tables, every variant and the provenance are in `research-paper/RESULTS.md` and `research-paper/results/2026-12-09-r2r4*/`.
+
+**Not done:** MT5 real-tick confirmation of a holdout year, a price-proportional spread model, swaps, baselines and the paired statistics (paper runs R3, R5, R6, R7).

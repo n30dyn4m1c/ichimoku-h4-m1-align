@@ -1,0 +1,30 @@
+{
+ "run_id": "2026-12-09-r2r4-spread0",
+ "created": "2026-12-09T21:45:51",
+ "git": "5cd2f669817e99d4b1d3e357ba10433f84a05d9b",
+ "vpssim_sha256": "059b7140dcfb906258b4dbb785726067de1b513fde483c3da28f536da166fb9d",
+ "runs_sha256": "fd90ed414e983e373a108e74d836bc3768974e093dbda6a4a58020ef4bf77934",
+ "data": "XAUUSD-long.pkl",
+ "data_sha256": "548ab92ff3da2f56167a16451af4fb15e2e868c3cd1162561a633decb65e2602",
+ "data_first": "2009-03-16 00:00:00",
+ "data_last": "2026-11-13 23:58:00",
+ "period": [
+  "2010-01-01",
+  "2026-11-13 23:58:00"
+ ],
+ "spread": 0.0,
+ "lot": 0.1,
+ "source": "[SIM]",
+ "variants": {
+  "S1": {
+   "switches": {},
+   "what": "frozen S1 (live logic of 2026-09-23)"
+  },
+  "topdown": {
+   "switches": {
+    "td_top": 5
+   },
+   "what": "top-down: every tier needs M1..H4 all aligned (same gates and exits)"
+  }
+ }
+}

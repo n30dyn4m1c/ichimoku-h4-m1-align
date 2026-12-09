@@ -64,3 +64,9 @@ A tag is not created in the cloud session that wrote this file: it pushes only t
 2. Any run that claims to be S1 or S2 records the file's hash, the input set (`.set` file or a list of every non-default input) and, for MT5 runs, the tester settings (model, spread, deposit, leverage, dates).
 3. Any change to the live VPS build is logged with its date in the forward-test deviation log (`FORWARD-TEST-PROTOCOL.md` §8), with a `diff` of its trading logic against S2.
 4. A variant of S1 or S2 (an ablation, a baseline) is a new file with its own hash, never an edit of the frozen ones.
+
+## 6. Simulator changes after the freeze
+
+| Date | `vpssim.py` sha256 | git blob | Change | Check |
+|---|---|---|---|---|
+| 2026-12-09 | `059b7140dcfb906258b4dbb785726067de1b513fde483c3da28f536da166fb9d` | `59ed261ab73091c8c3bef4ce949b678183fe1c10` | Notes §80–§82 switches (made before this date), plus the paper switches `td_top`, `no_h1s`, `no_d1` and `cloud_mode` (§84), all off by default | Same 26,604 trades as the frozen file, 2010–2026, fixed lot (`utilities/paper/runs.py --regress`); `RESULTS.md` |
