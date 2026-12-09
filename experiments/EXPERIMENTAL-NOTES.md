@@ -9397,3 +9397,150 @@ median end $369 against $180. The live build: 25% ruined, 48% below start.
   comes later, so a few runs that 1:500 stopped with about $1 left now go to
   zero. A 0.01 lot of gold needs only a few dollars of margin, so leverage is
   not what limits this setup; the balance is.
+
+## 81. Forex majors — the live VPS EA on EURUSD, GBPUSD and USDCHF
+
+**File:** `experiments/experimental-forex-majors-vps-ea.mq5` (magic `20260898`)
+**Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-08 (§75 key-level TP,
+robustness pack, Telegram with the §79 file fallback). The parent is unchanged.
+
+User request (2026-12-09): backtest the VPS EA on EURUSD, GBPUSD and USDCHF,
+and make an experimental EA with the tweaks those pairs need instead of gold.
+
+### What had to change
+
+The EA's trading logic was already symbol-agnostic: lots come from
+`SYMBOL_TRADE_TICK_VALUE` / `TICK_SIZE` (MT5 converts USDCHF's franc P/L
+itself), every stop, trail and key-level distance is a multiple of ATR, and
+`Symbols` takes a comma list. What was gold-specific:
+
+- **`Symbols`** `GOLDm#` → `EURUSDm#,GBPUSDm#,USDCHFm#` (XM Ultra Low Micro
+  names; edit to the broker's).
+- **Point inputs.** A gold point is $0.01; a 5-digit forex point is 0.1 pip.
+  `InpMaxSpreadPoints` 60 → **30** (3 pips, about 2–3× a normal spread, as
+  $0.60 was on gold); `Slippage` 30 → **10** (1 pip). `InpBECoverPoints` stays
+  15 (1.5 pips, still covers the spread).
+- **`InpRiskSplitSymbols`** (new, default `true`): `LevelRiskPct()` divides
+  every risk % by the number of symbols traded, so three pairs on one account
+  carry the open risk one gold chart did (20% H4 risk on three pairs at once
+  would be 60%). `false` = full risk per symbol, the parent.
+- The Telegram start message says "Ichimoku forex EA (§81)". Nothing else
+  differs from the parent (`diff` = these lines and the header box).
+
+**Checks:** passes `mq5check.py`. Simulated (below). Not compiled in
+MetaEditor, not run in the MT5 tester.
+
+### Simulation (2026-12-09)
+
+`utilities/vps-sim/forex_study.py`, tables in
+`utilities/vps-sim/results/2026-12-09-forex/`. HistData M1 2023-04-15 ..
+2026-11-13. `vpssim.py` gained `point` (BE cover and §78 buffer, gold 0.01)
+and `usd_base` (USD is the base: P/L and the sizing distance converted from
+the quote at the minute's open, margin = lots × contract / leverage), plus the
+CLI options `--point`, `--usd-base` and `--max-spread`; their defaults are
+gold, and `calibrate` gives the documented numbers unchanged. Sizing: 1 lot =
+1,000 units, 0.1 lot minimum, 1:1000. **Assumed** constant spreads: EURUSD
+1.0, GBPUSD 1.5, USDCHF 1.5 pips (not XM's history). No swaps — on forex
+they matter more than on the sim's other gaps — slippage or varying spread.
+Each pair on its own account; three pairs sharing one account's equity was
+**not** simulated. Live §75 defaults (`keylevel_study.EA`), M5 tier off.
+Screening only.
+
+| Fixed min lot, PF (trades) | 2023 | 2024 | 2025 | 2026 | 2023-26 | pips | pips/trade |
+|---|---|---|---|---|---|---|---|
+| EURUSD | 0.85 (909) | 0.72 (1186) | 1.04 (1187) | 0.81 (1131) | **0.85** | −4,111 | −1.0 |
+| GBPUSD | 0.70 (972) | 0.67 (1300) | 0.83 (1349) | 0.82 (937) | **0.76** | −8,904 | −2.0 |
+| USDCHF | 0.72 (894) | 0.65 (1293) | 0.75 (1245) | 0.71 (1109) | **0.70** | −9,918 | −2.2 |
+| *XAUUSD, §80 table* | 0.96 | 1.10 | 1.44 | 1.73 | *1.42* | | |
+
+- **No edge before costs.** At zero spread the 2023–26 PF is EURUSD 1.00,
+  GBPUSD 0.96, USDCHF 0.94; the H1+H4-only tiers of §80 (best on gold, 1.96)
+  give 1.03 / 1.05 / 0.98 at zero spread and 0.90 / 0.87 / 0.75 with it.
+  The spread turns a break-even into a loss; no point-input tweak fixes that.
+- **Where it loses:** every trend tier is below PF 1 on every pair (M15
+  0.65–0.79, M30 0.69–0.82, H1 0.68–0.95, H4 0.86–0.94). The kumo-touch exit
+  costs 24,700–33,900 pips per pair against +14,800–16,900 from the BE/trail
+  stops; on gold the trends run far enough past the cloud to pay for those
+  exits, on these pairs they do not. Only the §75 reversals are near or above
+  1 (rH1 1.40–1.76, few trades).
+- **Doubling the spread:** PF 0.74 / 0.61 / 0.54.
+- **From $100, live risk:** ruined in 11 of the 12 pair-years (EURUSD 2025
+  ended at $4); rolling 12-month starts ruined 90–100%.
+- **From $100, 1/3 risk (`InpRiskSplitSymbols` with three pairs):** every
+  pair-year below $100 (EURUSD best: $87 in 2025); rolling starts end below
+  $100 98–100% of the time, median $29 / $11 / $10, median max DD 79–94%.
+
+**Verdict:** on this screening the VPS rules do not carry over to these three
+pairs; the EA is not worth forward-testing on them as it stands. The
+experimental file is there for an MT5 real-tick test to confirm or refute the
+sim (an XM real-tick run is the reference, §69); a forex version would need a
+different exit for the kumo touch, not different symbol settings.
+
+## 82. Yen crosses — the live VPS EA on EURJPY and GBPJPY
+
+**No new EA.** The §81 file `experiments/experimental-forex-majors-vps-ea.mq5`
+(magic `20260898`) runs these pairs with `Symbols = EURJPYm#,GBPJPYm#`: its
+point inputs mean the same in pips on a 3-digit yen pair (30 points = 3 pips,
+slippage 1 pip, BE cover 1.5 pips) and its lot sizing uses the tick value, so
+MT5 converts the yen P/L. With the default `InpRiskSplitSymbols` the two pairs
+run at half the live risk each. Note that 3 pips is tight for GBPJPY, whose
+spread often sits near 2–3 pips: the entry gate would block more often there.
+
+User request (2026-12-09), after §81 and the question of why gold suits the
+EA: backtest EURJPY and GBPJPY. **Simulated only** (`vpssim.py` screening);
+not run in the MT5 tester.
+
+### Why gold suits the EA (measured 2026-12-09, same data window)
+
+| | Net move | Spread / mean M15 range | H4 efficiency (26) | H4 variance ratio (26) | H4 alignment: +2 ATR before −1 ATR |
+|---|---|---|---|---|---|
+| XAUUSD | +94% | **5.5%** | 0.20 | **1.01** | 37% |
+| EURUSD | +1% | 16.3% | 0.19 | 0.92 | 34% |
+| GBPUSD | +7% | 19.6% | 0.18 | 0.89 | 32% |
+| USDCHF | −7% | 27.4% | 0.18 | 0.98 | 34% |
+| EURJPY | +20% | 12.9% | 0.19 | 0.87 | 31% |
+| GBPJPY | +27% | 17.1% | 0.18 | 0.91 | 31% |
+
+Gold's fixed-lot edge is almost all **longs in its 2023–26 rally** (long PF
+1.15 / 1.28 / 1.70 / 2.04 by year; shorts 0.81 / 0.68 / 0.84 / 1.36), on a
+spread 3–5× cheaper relative to its range than any of the forex pairs. Its
+trendiness without the drift is only slightly better (variance ratio 1.01 vs
+0.87–0.98). So the EA rewards a sustained one-way trend plus a small
+spread/range, and the live gold edge depends on that regime holding.
+
+### Simulation (2026-12-09)
+
+`utilities/vps-sim/forex_study.py --set jpy`, tables in
+`utilities/vps-sim/results/2026-12-09-jpy/`. `vpssim.py`'s `usd_base` is now
+one case of a per-minute conversion array `CONV` (USD per quote unit): 1 for a
+USD quote, 1 / price for `usd_base`, and 1 / USDJPY for `conv_pair="USDJPY"`
+(new switch and `--conv-pair`; USDJPY must be downloaded). The margin, sizing
+distance and P/L all use it. The §81 tables reproduce exactly and `calibrate`
+is unchanged. `forex_study.py` gained `--set majors|jpy`, and a stress run
+whose spread is above the entry gate now runs with the gate off (the §81
+stress was not affected). **Assumed** spreads: EURJPY 1.5 pips, GBPJPY 2.5
+pips. Point 0.001, sizing and other caveats as §81. Pips here are true pips.
+
+| Fixed min lot, PF (trades) | 2023 | 2024 | 2025 | 2026 | 2023-26 | pips | at zero spread |
+|---|---|---|---|---|---|---|---|
+| EURJPY | 0.82 (884) | 0.91 (1437) | 0.87 (1466) | 0.65 (1049) | **0.83** | −8,804 | 0.95 |
+| GBPJPY | 0.99 (846) | 0.83 (1342) | 0.55 (1077) | 0.80 (1046) | **0.76** | −15,371 | 0.90 |
+
+- **Below 1 even at zero spread**, which is worse than the majors (about 1.0
+  there). H1+H4 only: 0.81 / 0.70 (0.86 / 0.76 at zero spread).
+- **Both directions lose.** EURJPY longs 0.83 / 0.77 / 1.00 / 0.60 by year,
+  shorts 0.80 / 1.25 / 0.64 / 0.73; GBPJPY longs 1.11 / 0.73 / 0.61 / 0.74,
+  shorts 0.75 / 1.12 / 0.39 / 0.88. The yen crosses rose 20–27% over the
+  window, but in sharp swings that mean-revert on H4 (variance ratio
+  0.87 / 0.91), so the H4 bias keeps flipping into the wrong side.
+- **Kumo-touch exits** cost 46,300 (EURJPY) and 58,600 (GBPJPY) pips against
+  +26,600 / +30,900 from BE/trail stops. Every trend tier is below 1 (H4 0.93
+  / 0.69), and unlike the majors the §75 reversals lose too (rH1 0.54 / 0.78).
+- **From $100:** ruined in all 8 pair-years at live risk. At half risk (the
+  two-pair split) every pair-year ends below $100 and GBPJPY is ruined in
+  2024 and 2025; rolling 12-month starts are ruined 19% (EURJPY) and 74%
+  (GBPJPY) of the time.
+
+**Verdict:** no edge on EURJPY or GBPJPY on this screening, so not worth
+forward-testing as the EA stands. Of the five forex pairs screened (§81, §82),
+none matches gold.
