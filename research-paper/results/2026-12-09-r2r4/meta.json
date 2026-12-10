@@ -1,0 +1,66 @@
+{
+ "run_id": "2026-12-09-r2r4",
+ "created": "2026-12-09T21:43:45",
+ "git": "5cd2f669817e99d4b1d3e357ba10433f84a05d9b",
+ "vpssim_sha256": "059b7140dcfb906258b4dbb785726067de1b513fde483c3da28f536da166fb9d",
+ "runs_sha256": "fd90ed414e983e373a108e74d836bc3768974e093dbda6a4a58020ef4bf77934",
+ "data": "XAUUSD-long.pkl",
+ "data_sha256": "548ab92ff3da2f56167a16451af4fb15e2e868c3cd1162561a633decb65e2602",
+ "data_first": "2009-03-16 00:00:00",
+ "data_last": "2026-11-13 23:58:00",
+ "period": [
+  "2010-01-01",
+  "2026-11-13 23:58:00"
+ ],
+ "spread": 0.3,
+ "lot": 0.1,
+ "source": "[SIM]",
+ "variants": {
+  "S1": {
+   "switches": {},
+   "what": "frozen S1 (live logic of 2026-09-23)"
+  },
+  "topdown": {
+   "switches": {
+    "td_top": 5
+   },
+   "what": "top-down: every tier needs M1..H4 all aligned (same gates and exits)"
+  },
+  "no_h1s": {
+   "switches": {
+    "no_h1s": true
+   },
+   "what": "H1 stand-in off: a flat H4 blocks every tier"
+  },
+  "no_d1": {
+   "switches": {
+    "no_d1": true
+   },
+   "what": "D1 filter off on the H4 tier"
+  },
+  "cloud_off": {
+   "switches": {
+    "cloud_mode": 1
+   },
+   "what": "cloud-twist gate off"
+  },
+  "cloud_tier": {
+   "switches": {
+    "cloud_mode": 2
+   },
+   "what": "cloud-twist gate on the tier TF only"
+  },
+  "cloud_now": {
+   "switches": {
+    "cloud_mode": 3
+   },
+   "what": "cloud-twist gate: current + future cloud, tier TF and TF below"
+  },
+  "m5_base": {
+   "switches": {
+    "chain_base": 1
+   },
+   "what": "no M1 in the chain (chain starts at M5, as notes \u00a754)"
+  }
+ }
+}

@@ -1,6 +1,7 @@
 # Paper & Submission Plan — Bottom-Up Multi-Timeframe Ichimoku Bias Stack
 
 **Version:** 1.2 · 2026-12-08 (scope narrowed to one concept, the bottom-up alignment; out-of-scope ideas moved to `FUTURE-PAPERS.md`; user decision) · 1.1 · 2026-12-08 (target set to the Journal of Technical Analysis, user decision) · **Source repo:** `github.com/n30dyn4m1c/ichimoku-h4-m1-align` @ `609d37a` (master, 2026-12-08)
+**Phase 2 (execution) started 2026-12-09:** first results in `RESULTS.md` (R2, R4). They contradict the planned headline; see RESULTS.md "Consequences" before writing anything. **Scope decided by the author 2026-12-09:** the rule is a trend-market rule for gold. It is not for HTF consolidation or price in the cloud, H4 is the minimum trend and the H1 stand-in is kept. Its objective test (D1 trend for every tier) is in RESULTS.md "Run 2026-12-09-trend".
 **Companion files:** `SPECS.md` (goal and success criteria), `TODO.md` (task list), `FREEZE.md` (S1/S2 hashes, R1 done 2026-12-08), `FORWARD-TEST-PROTOCOL.md` (pre-registration draft, rank-1 experiment), `FUTURE-PAPERS.md` (ideas moved out of this paper). This plan is the primary deliverable named in SPECS.md.
 
 **How to read it.** Section 1 is the one-page summary. Sections 2 to 5 are the working detail, in the order you will need them. Section 6 lists what is unknown and checks the plan against SPECS.md. Appendix A is the claim-traceability table, Appendix B the repo inconsistencies the paper must not inherit, and Appendix C the literature to cite.
@@ -13,7 +14,9 @@
 
 **What the paper should be.** Not "an EA that turned $100 into $14,000". That figure is a single compounded path [MT5, §47], it ruins the same account in 2024 [MT5, §50], and reviewers will reject it on sight. The defensible paper is:
 
-> *A bottom-up, multi-timeframe Ichimoku alignment rule on intraday gold: specification, ablation of its components, comparison with top-down alignment, and the regime dependence of its edge.*
+> *A multi-timeframe Ichimoku alignment rule for trending gold markets: specification, ablation of its components, comparison with top-down alignment, and the evidence that its edge exists only in higher-timeframe trends.*
+
+**Applicability (author's decision, 2026-12-09):** the paper states plainly that the rule is **for gold in trending markets only**. It is not meant for consolidation, ranging conditions or higher-timeframe price inside the cloud. H4 is the minimum trend timeframe, with price and chikou clear, and the H1 stand-in is kept. The paper reports two systems: S1, the frozen rule as traded, and **S1T** (`T_d1trend` in the simulator), S1 with D1 also required to trend for every tier. S1T is frozen as `experiments/experimental-gold-trend-d1-all-tiers-vps-ea.mq5`, magic 20260899 (FREEZE.md §7). The forward test's primary hypothesis is S1T's (H1T). T_d1trend is the objective, testable form of the trend-only scope (RESULTS.md). It must also say that this scope was fixed after the 2010–2023 holdout had been examined, so the forward test is its clean test.
 
 **Scope (decided 2026-12-08 by the author): one concept.** The paper introduces only the bottom-up multi-timeframe alignment. Position sizing and risk, the key-level exit (S2), live implementation and the other side topics are moved to `FUTURE-PAPERS.md`. Every result is at a fixed lot, so it measures the signal and nothing else; S1's exits are stated once as part of the rule and are not studied or tuned. The paper says that risk management is out of scope and left to later work.
 
@@ -40,7 +43,7 @@ This paper studies **S1 only**. S2 stays frozen for the key-level follow-on pape
 
 ## 2. Recommended paper outline
 
-Working title: **"Bottom-Up Multi-Timeframe Ichimoku Alignment in Intraday Gold: Specification, Ablation and Out-of-Sample Evidence"**
+Working title: **"Multi-Timeframe Ichimoku Alignment for Trending Gold Markets: Specification, Ablation and Out-of-Sample Evidence"** (earlier: "Bottom-Up Multi-Timeframe Ichimoku Alignment in Intraday Gold …"; changed 2026-12-09 after R2/R4 and the author's trend-only scope)
 
 Target length: **at most 20 pages** for JTA, aiming for 15 to 18, plus a statistical supplement. Page budget: introduction and literature 2; rule specification 4; evolution, ablations and the top-down comparison 4; out-of-sample, costs and regimes 4.5; limitations and conclusion 1.5.
 
@@ -58,7 +61,7 @@ Four sentences: the rule; the data (XAUUSD M1 2010 to 2026 plus MT5 real ticks 2
   - C3. Out-of-sample and cross-asset evidence for the frozen rule, with costs and multiple-testing adjustment (section 2.8).
   - C4. ~~Signal versus money management~~ — moved to `FUTURE-PAPERS.md` A (2026-12-08).
   - C5. An open, calibrated simulator and full reproduction package (supports C1–C3; not a separate concept).
-- **Key claim to make cautiously:** "the entry rule shows a positive fixed-lot edge on gold in 2024 to 2026 that did not exist in 2023". Do not claim a general edge until the 2010 to 2022 and cross-asset runs exist.
+- **Key claim to make cautiously (revised 2026-12-09):** "used only when the higher timeframes trend, the rule has a small positive gross edge on gold over 2010–2023 and a larger one in the 2023–26 trend; whether it survives costs depends on the spread". Never present it as a rule for all market conditions. See RESULTS.md for the numbers and their CIs.
 
 ### 2.3 Related literature (about 1.5 pages)
 Four strands (Appendix C has the references):
@@ -140,7 +143,7 @@ This is the section that decides acceptance. It does not exist yet; everything i
 The former sections 2.9 (position sizing and survival), 2.10 (live implementation) and 2.11 (the key-level exit, S2) are in `FUTURE-PAPERS.md` A, C and B. The numbers 2.9 to 2.11 are kept free so that references to 2.12 and 2.13 stay valid.
 
 ### 2.12 Discussion, limitations, conclusion
-Limitations to state up front: one instrument for development; one broker; constant-spread simulation; no swaps; heavy iteration on the same data; one fixed set of exits; position sizing and risk not studied (later work). Conclusion: what bottom-up alignment adds over top-down and single-timeframe rules, and the regime dependence of its edge.
+Limitations to state up front: **a rule for gold trends only, by design (not for consolidating or ranging markets, or price inside the HTF cloud), and the trend scope was fixed after the holdout was seen**; one instrument; one broker; constant-spread simulation; no swaps; heavy iteration on the same data; one fixed set of exits; position sizing and risk not studied (later work). Conclusion: what bottom-up alignment adds over top-down and single-timeframe rules, and the regime dependence of its edge.
 
 ### 2.13 Reproducibility statement and appendices
 - Tag the repo at the frozen commit; archive it on Zenodo for a DOI. Include the exact S1 source file, the simulator, `validate.py`, run scripts, and result tables. Market data cannot be redistributed (HistData and broker terms); give download scripts (`download.py`) and checksums.
@@ -329,15 +332,15 @@ No MT5 runs for 2023 or earlier; no ablation for the H1 stand-in, D1 filter, clo
 | # | Claim the paper may make | Evidence | Status |
 |---|---|---|---|
 | A1 | Dropping the M5 tier raised PF at unchanged net | §48 [MT5] | Supported in-sample (2026) and on 2025 |
-| A2 | M1 at the chain's foot filters weak entries | §54 [MT5] | Supported in-sample |
+| A2 | M1 at the chain's foot filters weak entries | §54 [MT5]; RESULTS.md R4 [SIM] | Supported in-sample [MT5] and on the 2010–2023 holdout [SIM] |
 | A3 | Higher tiers carry more edge per trade | §47, §50 [MT5]; §69 [SIM] | Supported, with 2024 exceptions for M15/M30 |
-| A4 | The entry edge is regime-dependent (none in 2023) | §69 [SIM] | Needs MT5 2023 and 2010–2022 runs |
+| A4 | The entry edge is regime-dependent (none in 2023) | §69 [SIM]; RESULTS.md R2 [SIM] | Supported in the simulator, 2010–2023-03: PF 0.93 net, 1.10 gross. Needs an MT5 holdout year |
 | A5 | *Moved to `FUTURE-PAPERS.md` A* | — | Out of scope |
 | A6 | *Moved to `FUTURE-PAPERS.md` A* | — | Out of scope |
 | A7 | Scalping exits do not add value | §47 [MT5] | Supported |
 | A8 | *Moved to `FUTURE-PAPERS.md` B* | — | Out of scope |
-| A9 | Bottom-up beats top-down | none | **Unsupported; must run** |
-| A10 | H1 stand-in improves the system | none | **Unsupported; must run** |
+| A9 | Bottom-up beats top-down | RESULTS.md R4 [SIM] | **Not supported:** top-down ≥ bottom-up in both periods, CIs overlap |
+| A10 | H1 stand-in improves the system | RESULTS.md R4 [SIM] | **Not supported:** removing it raises PF in both periods |
 | A11 | $100 → about $13,500 in 2026 to 09-19 | §47 [MT5] ($13,681 one-minute OHLC; $13,464 real ticks) | True but a single compounded path; not reported in this paper (sizing material, `FUTURE-PAPERS.md` A) |
 | A12 | The simulator reproduces MT5 | §69 | Supported for 2024–25 and fixed-lot 2026; fails for compounded 2026 |
 

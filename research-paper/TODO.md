@@ -42,14 +42,20 @@ The plan these tasks produce is `PAPER-PLAN.md`; run IDs (R1, E7, Q1 …) refer 
 - [ ] Author approves the protocol (or edits §3/§7 now), merges it: the merge date is the registration date. Decide on an OSF copy.
 - [ ] Set up demo accounts D1 (S1, this paper) and D2 (S2, future paper B) per protocol §3 (needs Q7); fill in protocol §9; start t0. Start D2 with D1 even though S2 is out of scope: its forward data can't be collected later.
 - [ ] Weekly: export each arm's history, commit SHA-256 lines to `forward-test/LOG.md`.
-- [ ] R2 Run S1 on gold 2010–2022 at a fixed lot (check HistData coverage first).
-- [ ] R4 top-down vs bottom-up head-to-head first: it is now the paper's main result.
-- [ ] R3 Port and run baselines: buy-and-hold, single-TF Ichimoku, archived top-down build, TSMOM/MA rule, random entry with the same exits.
-- [ ] R4 Run the other missing ablations: H1 stand-in off, D1 filter off, cloud-gate variants.
-- [ ] R5 Add swap and slippage models; run the cost grid; compute the break-even spread. (Costs stay in scope: they decide whether the signal has a net edge.)
-- [ ] R6 Statistical pack: block bootstrap, deflated Sharpe, SPA/Reality Check, PBO, placebos.
+- [x] R2 Run S1 on gold 2010–2022 at a fixed lot (2026-12-09, `RESULTS.md`): holdout PF 0.93 [0.87, 0.99] at $0.30, 1.10 gross. **No net edge outside 2025–26.**
+- [x] R4 top-down vs bottom-up head-to-head (2026-12-09, `RESULTS.md`): top-down ≥ bottom-up in both periods, CIs overlap; the two differ only on M15/M30.
+- [x] **Author decision (2026-12-09):** the strategy is scoped to trending gold markets: not for HTF consolidation or price inside the cloud, with H4 as the minimum trend and the H1 stand-in kept. Tested as `T_d1trend` (D1 aligned for every tier): holdout PF 0.93 → 1.03, development 1.28 → 1.64 (RESULTS.md).
+- [x] Paper reports S1 and the gold-trend system S1T (= `T_d1trend`); S1T frozen as `experiments/experimental-gold-trend-d1-all-tiers-vps-ea.mq5`, magic 20260899 (FREEZE.md §7, notes §85, 2026-12-10). Live VPS EA unchanged (author: do not change it).
+- [x] Forward-test protocol draft updated (2026-12-10): arm F1T (S1T), primary hypothesis H1T; S1's H1 and the paired H5 secondary.
+- [ ] Author approves the updated protocol; set up F1T beside F1 on D1 (different magics) or on D3.
+- [ ] Try other objective definitions of "HTF consolidating" (e.g. D1 inside its cloud, H4 kumo dwell, flat D1 kijun) only as pre-declared sensitivity checks, not as a search.
+- [x] Paired weekly test of top-down vs S1 (holdout +$3.41/week, p < 0.001; development n.s.).
+- [x] R3 baselines (2026-12-09, RESULTS.md): buy-and-hold, TSMOM 63/252, MA 50/200, alpha regression, matched top-down (R4). Still to do: single-TF Ichimoku, random entry with the same exits (needs an entry-loop switch), archived top-down build with its own exits.
+- [x] R4 Other ablations: H1 stand-in off, D1 filter off, cloud-gate variants, M5 base (2026-12-09, `RESULTS.md`). Still to run: kumo-close vs kumo-touch exit.
+- [x] R5 cost grid, price-proportional spread, swaps post hoc (2026-12-09): holdout break-even spread S1 $0.17, T_d1trend $0.37; swaps negligible (0.2 nights per trade). Needs XM's real GOLDm# spread and swap history (Q6) to settle. (Costs stay in scope: they decide whether the signal has a net edge.)
+- [x] R6 part 1 (2026-12-09): block bootstrap CIs, paired weekly tests, deflated Sharpe (trial range), time-shifted H4/D1 placebo, vol regimes. Still to do: SPA/Reality Check and PBO (need E7), more placebo draws (≥ 100) for the final paper.
 - [ ] E7 Build the variant census (every experiment, data used, verdict) for the multiple-testing disclosure.
-- [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Sizing rows moved to FUTURE-PAPERS A.
+- [ ] R7 MT5 real-tick confirmations of headline rows, fixed lot (author's machine). Add one holdout year (e.g. 2018 or 2021) to confirm the R2 result. Compile S1T in MetaEditor and run it beside S1 on the same years. Sizing rows moved to FUTURE-PAPERS A.
 - [ ] R8, R9, R11, R13 Cross-asset, second data feed, forward log, Ichimoku period sensitivity. (R10 live shortfall and R12 S2 in MT5 moved to FUTURE-PAPERS C and B.)
 
 ## Later papers (see `FUTURE-PAPERS.md`)

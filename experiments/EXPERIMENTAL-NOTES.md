@@ -9570,3 +9570,37 @@ clock, not the MT5 server time. Not an experiment: no trading logic changed.
   The DST rule, ported line for line to Python, matches the
   `America/New_York` zone at every 15 minutes of 2020–2030. Not compiled in
   MetaEditor, not deployed to the VPS.
+
+## 84. Paper runs R2 and R4 — S1 on the 2010–2023 gold holdout, and its ablations (simulated)
+
+**Date:** 2026-12-09. **What:** the first execution runs of the research paper (`research-paper/PAPER-PLAN.md` §3.2). Four simulator switches were added to `utilities/vps-sim/vpssim.py`, all off by default: `td_top` (top-down: every tier needs M1..H4 aligned), `no_h1s` (no H1 stand-in), `no_d1` (no D1 filter on the H4 tier) and `cloud_mode` (cloud-twist gate off / tier TF only / current + future). There is also a new run script, `utilities/paper/runs.py`. No EA file changed.
+
+**Verified:** with every switch off, the simulator gives the same 26,604 trades (2010–2026, fixed lot) as the frozen copy named in `research-paper/FREEZE.md`. **Simulated only** (HistData M1, constant spread, no swaps or slippage); nothing was compiled or run in MT5.
+
+**Result** (fixed 0.1 lot, $0.30 spread, PF with weekly block-bootstrap 95% CI):
+
+| | Holdout 2010 – 2023-03 | Development 2023-04 – 2026-11 |
+|---|---|---|
+| S1 (live logic of 2026-09-23) | 0.93 [0.87, 0.99], 20,845 trades | 1.28 [1.05, 1.57], 5,759 trades |
+| S1, no spread | 1.10 [1.03, 1.18] | 1.35 [1.12, 1.65] |
+| top-down | 0.99 [0.89, 1.09] | 1.35 [1.05, 1.68] |
+| H1 stand-in off | 0.96 | 1.33 |
+| M5-base chain (§54) | 0.91 | 1.23 |
+
+The live logic's signal has a small gross edge on 13 years it was never tuned on. A $0.30 spread removes it: 9 of the 13 holdout years have a PF below 1, and the net edge appears only in 2025–26. Top-down alignment scores at least as well as bottom-up. In this system the two differ only on the M15 and M30 tiers, because for H1 and H4 the H4 bias already demands full M1→H4 agreement. Dropping the H1 stand-in raises PF in both periods. Full tables, every variant and the provenance are in `research-paper/RESULTS.md` and `research-paper/results/2026-12-09-r2r4*/`.
+
+**Not done:** MT5 real-tick confirmation of a holdout year, a price-proportional spread model, swaps, baselines and the paired statistics (paper runs R3, R5, R6, R7).
+
+**Addendum (2026-12-09), trend-only scope.** The author scoped the strategy to trending gold markets: not for higher-timeframe consolidation or price inside the cloud, with H4 as the minimum trend and the H1 stand-in kept. New simulator switch `d1_all` (off by default): every tier needs D1 aligned, not only the H4 tier. With it (fixed lot, $0.30): holdout PF 0.93 → 1.03 [0.91, 1.17], 20,845 → 8,061 trades; development 1.28 → 1.64 [1.17, 2.18]; gross holdout PF 1.20 [1.06, 1.36]. Every year from 2021 to 2026 is above 1. Chosen after seeing the holdout, so the clean test is the forward test. Simulated only; no EA changed. Detail in `research-paper/RESULTS.md`.
+
+**Addendum 2 (2026-12-09), paper tests** (`utilities/paper/tests.py`; simulated only). Break-even constant spread on the 2010–23 holdout: S1 $0.17, T_d1trend $0.37. Swaps barely matter (about 0.2 nights per trade). Shifting the H4/D1 trend in time (placebo, 20 draws) drops the T_d1trend holdout PF from 1.03 to 0.74–0.85, so the higher-timeframe trend timing carries the edge. In 2023–26, T_d1trend's daily Sharpe is 1.90 against 0.65 for buy-and-hold and 0.55 for TSMOM 252d, with alpha t = 3.6 after both. Its holdout alpha is not significant. The edge is largest in low-volatility trends. Full table in `research-paper/RESULTS.md`.
+
+## 85. Gold-trend system S1T — D1 trend for every tier (experiment EA for the research paper)
+
+**Date:** 2026-12-10. **File:** `experiments/experimental-gold-trend-d1-all-tiers-vps-ea.mq5`, magic `20260899`. **Parent:** `archives/ichimoku-h4-m1-vps-ea-archived20261201.mq5` = frozen S1, the live VPS logic of 2026-09-23 (M5 tier off, robustness pack, no key-level TP, no Telegram). The live VPS build is not changed (author's instruction).
+
+**Why:** the author scoped the strategy and the paper to trending gold markets: not for higher-timeframe consolidation or price inside the cloud, with H4 as the minimum trend and the H1 stand-in kept (2026-12-09). The simulator tested that scope as `d1_all` (§84 addenda): it lifted the 2010–23 holdout from PF 0.93 to 1.03 and the 2023–26 data from 1.28 to 1.64 (fixed lot, $0.30). Shifting the H4/D1 trend in time destroyed the edge (placebo p = 0.00). This EA is that rule in MQL5.
+
+**The change:** a new input `InpD1TrendAllTiers` (default true). After the existing H4-tier D1 filter, the entry loop adds `if(InpD1TrendAllTiers && DailyAlign(s) != st) continue;`, so every tier needs `DailyAlign()` (D1 price and chikou clear of tenkan, kijun and cloud) in the trade's direction. `false` gives the parent's logic exactly. Nothing else changed apart from the header box and the magic.
+
+**Status:** passes `mq5check.py`. Simulated only, through the simulator switch, not this file. Not compiled in MetaEditor, not run in MT5. Frozen for the paper (`research-paper/FREEZE.md` §7). It is the primary arm F1T of the draft forward-test protocol.
