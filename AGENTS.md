@@ -50,7 +50,8 @@ them, newest first (each pre-change pair is in `archives/` under that date):
   defaults, and strong `$1k–$15k` withdrawal milestone alerts (optional §74
   brakes / ratchet / profit floors remain off by default). Review R1 remains
   **off**. Compiled clean in local Wine MetaEditor64 (0 errors, 0 warnings);
-  backtested in MT5 M1-OHLC (2025–2026); **not yet deployed to the VPS**.
+  backtested in MT5 M1-OHLC (2025–2026); **live on the
+  VPS since 2026-12-10 06:23 UTC** (VPS compile 0 errors, 0 warnings).
   Notes §87–88. Archive pair `-archived20261210`.
 - **2026-12-09 — New York time on alerts, VPS build only** (user
   instruction): `PCTime()`, which stamps every Telegram message,
@@ -61,9 +62,9 @@ them, newest first (each pre-change pair is in `archives/` under that date):
 - **2026-12-08 — Telegram settings file fallback, VPS build only** (user
   instruction): when `InpTelegramToken` / `InpTelegramChatId` is empty,
   `LoadTelegramConfig()` reads it from `MQL5/Files/telegram.txt` on the VPS,
-  and `OnInit()` logs `Telegram: ON/OFF`. Notes §79. **Not live:** compiled on
-  the VPS 2026-12-08, then rolled back at the user's request before any
-  restart, so the VPS runs the `-archived20261208` build until deployed. Archive: `ichimoku-h4-m1-vps-ea-archived20261208.mq5`.
+  and `OnInit()` logs `Telegram: ON/OFF`. Notes §79. Compiled on the VPS
+  2026-12-08 and rolled back the same day; live since 2026-12-10 with §88.
+  Archive: `ichimoku-h4-m1-vps-ea-archived20261208.mq5`.
 - **2026-12-02 — Telegram copy of every alert, VPS build only** (the user
   asked that it not go into the desktop build): `InpTelegramToken` /
   `InpTelegramChatId`, `Telegram()` via `WebRequest`, off when empty. Archive:

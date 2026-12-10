@@ -54,8 +54,9 @@ Both builds carry their own magic number, so they can run on the same account
 >   MetaEditor64 (**0 errors, 0 warnings**), and §87 was backtested in MT5 on
 >   XM `GOLDm#` M1-OHLC (1:1000, 100% quality): `$100` start 2025 **+$13,540**
 >   (PF 2.61, 27.0% DD), 2026 **+$16,215** (PF 2.17, 31.7% DD, Sharpe 6.09).
->   Full-year real-tick (`Model=4`) and 2024 XM runs are still pending; **not
->   yet deployed to the live VPS**.
+>   Full-year real-tick (`Model=4`) and 2024 XM runs are still pending.
+>   **Live on the VPS since 2026-12-10 06:23 UTC** (compiled there with 0
+>   errors, 0 warnings).
 >
 > ### 🕗 New York time on alerts — VPS build (added 2026-12-09)
 >
@@ -63,7 +64,8 @@ Both builds carry their own magic number, so they can run on the same account
 > build is now stamped in **New York time** (EST, or EDT under US daylight
 > saving), worked out from GMT, instead of the VPS machine's own clock. The
 > desktop build keeps its PC's local time. Trading logic is unchanged.
-> Passes `mq5check.py` only; not compiled in MetaEditor, not deployed.
+> Live on the VPS since 2026-12-10 as
+> part of the §88 build.
 > Pre-change file: `archives/ichimoku-h4-m1-vps-ea-archived20261209.mq5`;
 > notes §83.
 >
@@ -74,10 +76,9 @@ Both builds carry their own magic number, so they can run on the same account
 > `chat_id=…` lines), so a chart profile that loses its inputs no longer
 > switches Telegram off silently, which is what happened between 2026-12-02
 > and 12-08. It also logs `Telegram: ON (…)` or `Telegram: OFF - …` at every
-> start. Trading logic is unchanged. **Not live:** compiled on the VPS
-> 2026-12-08 (0 errors, 0 warnings), then rolled back the same day at the
-> user's request before any restart, so the VPS still runs the pre-change
-> build (the archive below). Pre-change
+> start. Trading logic is unchanged. Compiled on the VPS
+> 2026-12-08, then rolled back the same day at the user's request before any
+> restart; live since 2026-12-10 as part of the §88 build. Pre-change
 > file: `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`; notes §79.
 >
 > ### 📨 Telegram alerts — VPS build (added 2026-12-02)

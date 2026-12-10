@@ -9809,4 +9809,5 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 - **Verification:**
   - `mq5check.py`: `ichimoku-h4-m1-vps-ea.mq5` passes **OK**; `ichimoku-h4-m1-mt5pc-ea.mq5` reports only the expected desktop-only stub errors (`ACCOUNT_LOGIN`, `TimeCurrent(dt)`).
   - **MetaEditor64 (local Wine MT5):** both `ichimoku-h4-m1-vps-ea.mq5` (3,765 ms) and `ichimoku-h4-m1-mt5pc-ea.mq5` (3,642 ms) compiled with **0 errors, 0 warnings**.
-  - **Not yet done:** VPS deployment (awaiting user instruction), full-year `Model=4` real-tick confirmation, and 2024/pre-2023 XM MT5 runs.
+  - **Deployed to the VPS 2026-12-10 (user instruction):** compiled on the VPS with 0 errors, 0 warnings; terminal restarted with no open positions; EA loaded 06:23 UTC, `Telegram: ON`, startup heartbeat written. Previous files kept on the VPS as `*.bak-20261210-pre-s87`. This replaced the `-archived20261208` build, so §79 and §83 went live with it. `MQL5/Files/telegram.txt` now exists there as the fallback.
+  - **Not yet done:** full-year `Model=4` real-tick confirmation, and 2024/pre-2023 XM MT5 runs.
