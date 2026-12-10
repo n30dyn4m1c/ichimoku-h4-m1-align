@@ -9607,7 +9607,7 @@ The live logic's signal has a small gross edge on 13 years it was never tuned on
 
 ## 86. Where the big M15–H4 losses sit on the higher timeframes — an HTF filter study (simulated)
 
-**Date:** 2026-12-10. **What:** a study, no EA. The user asked to inspect the HTF structure around the
+**Date:** 2026-12-10. **What:** a study; the experiment EA followed the same day (end of section). The user asked to inspect the HTF structure around the
 large M15–H4 losses, and to look for patterns that could become HTF filters. New script
 `utilities/vps-sim/htf_loss_study.py` (with `htf_filters.py`). New simulator switch `gate` in
 `vpssim.py` (default off: with it off, `calibrate` and the §78 baseline reproduce exactly). `gate` is a
@@ -9692,5 +9692,31 @@ EA. Compare the rows with each other, not with §84.
 - Every threshold was read on 2023–26. The holdout is the only clean check, and a forward or MT5
   real-tick test is still needed.
 
-**Not done:** an EA. A candidate fork would be the live VPS build + `d1_all` + A + D behind inputs. No
-MT5 runs.
+### Experiment EA (same day, user instruction)
+
+**File:** `experimental-htf-loss-filters-vps-ea.mq5`, **magic `20260900`**. **Parent:**
+`ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-10 (§75 key-level TP, Telegram, New York time), copied
+whole. The live file was not touched: apart from the header box, the new inputs, the two functions and
+the two hooks, the only line that differs is the magic number.
+
+Inputs (`input group "HTF loss filters (notes §86)"`). Every filter off = the parent's logic exactly.
+
+| Input | Default | What it does |
+|---|---|---|
+| `InpHTFD1AllTiers` | true | every tier needs `DailyAlign()` with the trade (§85's rule, vps-sim `d1_all`). Placed right after the H4-tier D1 filter, so it gates reversals too, as simulated |
+| `InpHTFH4CloudGap`, `…ATR`, `…MaxTier` | true, 1.0, 2 | rule A: tiers up to M30 blocked unless the bid is more than 1 × ATR(H4) beyond the H4 cloud's far edge in the trade's direction (inside the cloud or on the wrong side blocks too) |
+| `InpHTFStretchCap`, `…ATR`, `…MinTier` | true, 4.5, 3 | rule D: H1 and H4 blocked when the bid is more than 4.5 × ATR(H4) beyond the H4 kijun |
+| `InpHTFD1Tenkan`, `…ATR` | false, 0.7 | rule B, for tiers up to `InpHTFD1MaxTier` (2) |
+| `InpHTFD1Cloud`, `…ATR` | false, 1.0 | rule C, same tiers |
+
+Rules A to D are read on the last closed H4 or D1 bar (cloud under the bar, kijun, tenkan; ATR(14) from
+the §75 key-level handles) and the bid, as in the simulation. A value that cannot be read never blocks.
+They sit after the §75 reversal and re-entry-lock checks: a blocked tier is skipped and a smaller tier
+may still open, as in vps-sim's `gate`. A block prints one journal line per tier, side and H4 bar
+(`GOLDm# M15 buy blocked (§86): H4 cloud gap 0.42 ATR(H4) <= 1.00`); no Telegram, no notification.
+
+Defaults = the "§85 `d1_all` + A + D" row above. B and C are off because they added nothing once D1
+alignment is on.
+
+**Status:** passes `mq5check.py`. Simulated only, through the simulator switches (`d1_all`, `gate`), not
+this file. Not compiled in MetaEditor, not run in the MT5 tester.
