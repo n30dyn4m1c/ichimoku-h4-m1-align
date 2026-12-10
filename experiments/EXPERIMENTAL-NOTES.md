@@ -9793,3 +9793,20 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 
 - **Reading:** Default `turbo-pyr` matches §86's 136×–163× `$100` scaling (`+$13,540` in 2025 at 27.0% DD vs Live's 89.7% DD; `+$16,215` in 2026 vs Live's `+$14,949`) while fixing every execution/plumbing/§75 bug found in the 2026-12-10 audit and adding New York-timestamped `$1k–$15k` withdrawal milestone alerts.
 - **Not yet verified:** full-year `Model=4` real-tick runs, 2024/pre-2023 ranging years on XM data, and a brief demo restart drill (`telegram.txt` load + GV recovery).
+
+## 88. Promotion of §87 hardened build into the main VPS and desktop builds (2026-12-10)
+
+**Date:** 2026-12-10. **Files:** `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`) and `ichimoku-h4-m1-mt5pc-ea.mq5` (magic `20260860`). **Archived:** `archives/ichimoku-h4-m1-vps-ea-archived20261210.mq5` and `archives/ichimoku-h4-m1-mt5pc-ea-archived20261210.mq5`.
+
+**What:** User instruction ("go ahead and promote") to promote `experiments/experimental-hardened-vps-ea.mq5` (§87) into both main builds while keeping the live magic numbers (`20260858` VPS / `20260860` desktop) so open live positions are not orphaned and existing `KL20260858_*` / `KL20260860_*` GVs remain backward-compatible.
+
+- **Exact parity check (`diff`):** Confirmed only the five `AGENTS.md` intended differences exist between the VPS build and its desktop twin:
+  1. Magic number (`20260858` VPS / `20260860` desktop) and header boxes.
+  2. Desktop `Alert()` popups in `NotifyAll()`, failed-exit/supersede retries, and failed trend/reversal entries.
+  3. Desktop weekly equity reminder (`InpMinProfitTrigger`…`InpSendPush`, `GV_BASE_EQUITY`/`GV_LAST_ALERT_DAY`, `InitEquityAlert()`, `CheckEquityAlert()` gated once per H4 bar in `OnTick()`).
+  4. VPS-only Telegram stack (`InpTelegramToken`, `InpTelegramChatId`, `InpTelegramTimeoutMs`, `InpTelegramBackoffMin`, `TG_FILE`, `UrlEncode()`, `StripLeadingBOM()`, `LoadTelegramConfig()`, `Telegram()`, startup message in `OnInit()`).
+  5. Timestamps: VPS `PCTime()` uses `NewYorkTime()` / `NthSunday()` (US Eastern EST/EDT from `TimeGMT()`); desktop `PCTime()` uses `TimeLocal()`.
+- **Verification:**
+  - `mq5check.py`: `ichimoku-h4-m1-vps-ea.mq5` passes **OK**; `ichimoku-h4-m1-mt5pc-ea.mq5` reports only the expected desktop-only stub errors (`ACCOUNT_LOGIN`, `TimeCurrent(dt)`).
+  - **MetaEditor64 (local Wine MT5):** both `ichimoku-h4-m1-vps-ea.mq5` (3,765 ms) and `ichimoku-h4-m1-mt5pc-ea.mq5` (3,642 ms) compiled with **0 errors, 0 warnings**.
+  - **Not yet done:** VPS deployment (awaiting user instruction), full-year `Model=4` real-tick confirmation, and 2024/pre-2023 XM MT5 runs.

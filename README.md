@@ -21,6 +21,42 @@ VPS build posts a copy of every alert to a Telegram chat.
 Both builds carry their own magic number, so they can run on the same account
 — even the same symbol — without touching each other's positions.
 
+> ### 🔒 Hardened build + §85/§86 HTF filters + withdrawal alerts (promoted 2026-12-10)
+>
+> On the user's instruction, `experiments/experimental-hardened-vps-ea.mq5` (§87)
+> is now promoted into both `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`) and
+> `ichimoku-h4-m1-mt5pc-ea.mq5` (magic `20260860`). Pre-promotion builds are
+> archived as the `-archived20261210` pair; notes §87–88.
+>
+> - **Execution, plumbing & §75 hardening:** `SetTypeFillingBySymbol()` on
+>   every close as well as open; broker closes/opens execute *before*
+>   `Telegram()`/`SendNotification()`/`Alert()`; 2 s Telegram timeout +
+>   3-failure backoff + UTF-8 BOM strip; `ValidPx()` (`EMPTY_VALUE`/NaN)
+>   guards on all Ichimoku/ATR/HTF reads; per-symbol `iTime(PERIOD_M1, 1)` bar
+>   gate; `InpSessionTradeGuard = true` (`SymbolInfoSessionTrade`, eliminates
+>   XM Monday `01:00` `10018` rejections); R2 unknown-position alerts + ticket
+>   pruning; retryable M1-since-entry R4 peak rebuild; short `slCur == 0.0`
+>   BE/trail fix + breached-disaster-SL market close; persistent §75 KL
+>   floor/hold/lock/`tchIn` GVs; `InpRevNoConflict = true`; unified SL+TP
+>   `PositionModify`; deduplicated handles; `MQL5/Files/heartbeat_<MAGIC>.txt`
+>   liveness file. Review R1 stays **off**.
+> - **Strategy & defaults (aggressive `$100` multi-account `turbo-pyr`):**
+>   §85 `InpD1TrendAllTiers = true` + §86 `InpHTFH4CloudGap = true` (1.0
+>   ATR(H4), M15/M30) and `InpHTFStretchCap = true` (4.5 ATR(H4), H1/H4);
+>   pyramiding enabled (`InpOnePosition = false`), full live risk bands
+>   (`InpRiskScale = 1.0`), `InpRevEnabled = true`, and strong Telegram/Push/Alert
+>   withdrawal recommendations at `$1k / $3k / $5k / $7k / $9k / $13k / $15k`
+>   (never auto-pauses). Optional §74 brakes, HWM tier ratchet, and profit
+>   floors are built in behind inputs (off by default; see
+>   `experiments/presets/hardened-conservative.set`).
+> - **Verification:** both root builds pass `mq5check.py` (desktop shows only
+>   the expected desktop-only stub errors), compile clean in local Wine
+>   MetaEditor64 (**0 errors, 0 warnings**), and §87 was backtested in MT5 on
+>   XM `GOLDm#` M1-OHLC (1:1000, 100% quality): `$100` start 2025 **+$13,540**
+>   (PF 2.61, 27.0% DD), 2026 **+$16,215** (PF 2.17, 31.7% DD, Sharpe 6.09).
+>   Full-year real-tick (`Model=4`) and 2024 XM runs are still pending; **not
+>   yet deployed to the live VPS**.
+>
 > ### 🕗 New York time on alerts — VPS build (added 2026-12-09)
 >
 > Every Telegram message (and notification and journal line) from the VPS
@@ -1086,6 +1122,7 @@ the desktop build and the Telegram group only on the VPS build.
 | `InpCloudBiasEnabled` | `true` | Require Span A vs Span B bias on the tier's timeframe and the one below it |
 | `InpH4Bias` | `true` | H4 is the bias for the whole stack (H4 flat = no trades unless the H1 bias stands in) |
 | `InpD1Filter` | `true` | D1 filter on the H4 tier: H4 trades only with D1; D1 in the cloud = no H4 trades |
+| `InpD1TrendAllTiers` | `true` | §85: require `DailyAlign()` for **every** tier, not only H4 (`false` restores H4-only D1 filter) |
 | `InpMaxSpreadPoints` | 60 | Max spread (points) to allow an entry; `0` disables the filter |
 | `InpM5Tier` | `false` | M5 tier opens trades. Dropped on 2026-09-23 (notes §48); `true` restores it |
 
@@ -1125,6 +1162,53 @@ the desktop build and the Telegram group only on the VPS build.
 | `InpRejWickPct` | 0.5 | Wick must be ≥ this fraction of the candle's total range |
 | `InpRejClosePct` | 0.35 | Close must sit in the outermost this fraction of the range |
 
+**HTF Key-Level TP & Reversals (§75, hardened §87)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpKLTP` / `InpKLMinTF` / `InpKLFloorATR` | `true` / `KLTF_H4` / 1.0 | Broker TP at nearest H4–MN1 tenkan/kijun/SSA/SSB ≥ 1 ATR(tier) past entry |
+| `InpKLLateMin` / `InpKLConfHold` / `InpKLConfTolATR` | 10 / `true` / 0.25 | Late-candle hold in final 10 min of line TF; H4+D1/W1/MN1 confluence hold to next H4 bar |
+| `InpKLReentry` / `InpKLBreachLevelTF` / `InpKLLockAllTiers` | `KLRE_BREACH` / `true` / `true` | Same-direction re-entry lock until line's own TF closes beyond the line |
+| `InpPersistKLState` | `true` | Persist KL floor, late-candle hold, H4+D1 hold, re-entry lock and `tchIn` across restarts |
+| `InpRevEnabled` / `InpRevNoConflict` | `true` / `true` | First-touch once-per-line reversals at half lots; `InpRevNoConflict` isolates reversals from trend trades and opposing reversals |
+
+**HTF Loss Filters (§86, `ValidPx`-hardened in §87)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpHTFH4CloudGap` / `…ATR` / `…MaxTier` | `true` / 1.0 / 2 | Rule A: block M15/M30 unless bid is > 1 ATR(H4) beyond the H4 cloud |
+| `InpHTFStretchCap` / `…ATR` / `…MinTier` | `true` / 4.5 / 3 | Rule D: block H1/H4 when bid is > 4.5 ATR(H4) beyond the H4 kijun |
+| `InpHTFD1Tenkan` / `InpHTFD1Cloud` | `false` / `false` | Optional Rules B/C for M15/M30 (off; redundant with `InpD1TrendAllTiers`) |
+
+**Hardening A — Defect Fixes (§87)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpOnePosition` | `false` | `false` = pyramid M15–H4 into D1 trends (`turbo-pyr`); `true` = strict 1 position/symbol |
+| `InpPeakSinceEntry` / `InpDisasterBreachClose` / `InpShortStopFix` | `true` / `true` / `true` | M1-since-entry R4 peak rebuild; market-close breached unattached disaster SL; short `slCur == 0.0` BE/trail fix |
+| `InpSkipOnNoSizing` / `InpMarginSkip` / `InpUseFillPrice` | `true` / `true` / `true` | Skip on missing sizing data / insufficient margin for min lot; use actual fill price |
+| `InpQuietRetries` / `InpNoSameBarReentry` / `InpSessionTradeGuard` | `true` / `true` / `true` | One alert per failed exit; block same-bar re-entry; skip quote-only minutes outside `SymbolInfoSessionTrade` |
+
+**Milestone Ratchet, Profit-Floor Lock & Withdrawal Alerts (§87)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpTierRatchetHWM` / `InpProfitFloorEnabled` | `false` / `false` | Optional one-way HWM tier lock and auto-close profit floor (off by default so aggressive `$100` runs never stall/pause; see `InpFloorAtTier2` = 5500, `InpFloorAtTier3` = 11000, `InpFloorTrailPct` = 15.0) |
+| `InpWithdrawMilestones` / `InpWithdrawSuggestPct` | `"1000,3000,5000,7000,9000,13000,15000"` / 30.0 | Strong withdrawal recommendation alerts at each equity milestone (persisted in GV `MSTONE`, reset via `InpResetProfitLock`) |
+
+**Hardening B — Optional Capital Protection (§74/§87; all off by default)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpSizeOnCloudDist` / `InpRiskScale` | `false` / 1.0 | Size on cloud distance; global multiplier on all risk bands (0.5 in conservative preset) |
+| `InpMaxOpenRiskPct` / `InpDailyLossPct` / `InpWeeklyLossPct` / `InpDDRiskAtPct` / `InpFriFlatHour` | 0 / 0 / 0 / 0 / −1 | Optional open-risk cap, daily/weekly loss brakes, drawdown risk cut, and Friday flatten hour |
+
+**Ops & Heartbeat (§87)**
+
+| Parameter | Default | Description |
+|-----------|---------|--------------|
+| `InpHeartbeatMin` | 5 | Write `MQL5/Files/heartbeat_<MAGIC>.txt` every N minutes (`0` = off) |
+
 **Equity Reminder — desktop build only**
 
 | Parameter | Default | Description |
@@ -1141,8 +1225,9 @@ the desktop build and the Telegram group only on the VPS build.
 
 | Parameter | Default | Description |
 |-----------|---------|--------------|
-| `InpTelegramToken` | `""` | Bot token from @BotFather; empty turns Telegram off. Set it on the chart only — never commit a token to this public repo |
-| `InpTelegramChatId` | `""` | Chat id the bot posts to (your user id, or a group id starting with `-`) |
+| `InpTelegramToken` | `""` | Bot token from @BotFather; empty falls back to `MQL5/Files/telegram.txt`. Never commit a token to this public repo |
+| `InpTelegramChatId` | `""` | Chat id the bot posts to (empty falls back to `MQL5/Files/telegram.txt`) |
+| `InpTelegramTimeoutMs` / `InpTelegramBackoffMin` | 2000 / 5 | Bounded `WebRequest` timeout (ms) and outage backoff pause (min) after 3 consecutive send failures |
 
 ## Timeframe Stack and Tiers
 
@@ -1242,6 +1327,8 @@ re-read:
 
 | File | What it is |
 |------|------------|
+| `ichimoku-h4-m1-vps-ea-archived20261210.mq5` | The VPS build as it stood before the **§87 hardened build + §85/§86 HTF filters were promoted** (2026-12-10; includes §75, §77/§79 Telegram + file fallback, §83 NY time); magic `20260858` |
+| `ichimoku-h4-m1-mt5pc-ea-archived20261210.mq5` | Its desktop twin from the same promotion (2026-12-10; §75 key-level TP, desktop alerts + equity reminder); magic `20260860` |
 | `ichimoku-h4-m1-vps-ea-archived20261201.mq5` | The VPS build as it stood before the **§75 HTF key-level TP was merged** (2026-12-01); magic `20260858` |
 | `ichimoku-h4-m1-mt5pc-ea-archived20261201.mq5` | Its desktop twin from the same change (magic `20260860`) |
 | `ichimoku-h4-m1-vps-ea-archived20261209.mq5` | The VPS build as it stood before **New York time on alerts** (2026-12-09; VPS only, no desktop twin) — includes the not-yet-deployed §79 file fallback; magic `20260858` |

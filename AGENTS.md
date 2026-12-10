@@ -36,6 +36,22 @@ Both are the **M1-strict cloud-bias** bottom-up stack: on M1 the cloud twist
 future cloud; M5 and above only look at the future cloud. What has changed in
 them, newest first (each pre-change pair is in `archives/` under that date):
 
+- **2026-12-10 — §87 hardened build promoted to both main builds** (user
+  instruction): promoted from `experiments/experimental-hardened-vps-ea.mq5`
+  into both `ichimoku-h4-m1-vps-ea.mq5` (magic `20260858`) and
+  `ichimoku-h4-m1-mt5pc-ea.mq5` (magic `20260860`). Brings every 2026-12-10
+  execution/plumbing/§75 fix (close filling mode, order-first notifications +
+  Telegram 2 s timeout / 3-failure backoff / BOM strip, `ValidPx()` guards,
+  per-symbol M1 bar gate, XM session trade guard, R2 push+Telegram/Alert,
+  retryable M1-since-entry R4 peak, short missing-SL & breached-disaster-SL
+  fix, persistent §75 KL state, unified SL+TP modify, deduplicated handles,
+  heartbeat file) plus §85 D1 trend on all tiers, §86 HTF loss filters (H4
+  cloud gap + H4 stretch cap), aggressive `$100` multi-account `turbo-pyr`
+  defaults, and strong `$1k–$15k` withdrawal milestone alerts (optional §74
+  brakes / ratchet / profit floors remain off by default). Review R1 remains
+  **off**. Compiled clean in local Wine MetaEditor64 (0 errors, 0 warnings);
+  backtested in MT5 M1-OHLC (2025–2026); **not yet deployed to the VPS**.
+  Notes §87–88. Archive pair `-archived20261210`.
 - **2026-12-09 — New York time on alerts, VPS build only** (user
   instruction): `PCTime()`, which stamps every Telegram message,
   notification and journal line, gives US Eastern time (EST/EDT, from
@@ -82,10 +98,12 @@ intended differences are:
 3. the desktop's equity reminder: its inputs, globals and the
    `InitEquityAlert()` / `CheckEquityAlert()` pair with its once-per-H4-bar
    hook in `OnTick()`,
-4. the VPS-only Telegram copy of alerts: the two `InpTelegram*` inputs,
-   `UrlEncode()` / `Telegram()`, the `Telegram(...)` calls and the
-   "EA started" message in `OnInit()`, plus `LoadTelegramConfig()`, its
-   `tgToken` / `tgChat` globals and the `TG_FILE` define (2026-12-08).
+4. the VPS-only Telegram copy of alerts: the `InpTelegram*` inputs
+   (`InpTelegramToken`, `InpTelegramChatId`, `InpTelegramTimeoutMs`,
+   `InpTelegramBackoffMin`), `UrlEncode()` / `StripLeadingBOM()` /
+   `LoadTelegramConfig()` / `Telegram()`, the `Telegram(...)` calls and the
+   "EA started" message in `OnInit()`, its `tgToken` / `tgChat` /
+   `tgConsecFails` / `tgBackoffUntil` globals and the `TG_FILE` define.
 5. the clock on the message timestamps: the VPS build's `PCTime()` gives
    New York time (`NewYorkTime()` / `NthSunday()`, 2026-12-09); the
    desktop build's gives the PC's local time.

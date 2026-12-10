@@ -1,223 +1,109 @@
 //+------------------------------------------------------------------+
-//| 2026-12-09: NEW YORK TIME on alerts (user instruction, VPS only). |
-//| PCTime(), which stamps every Telegram message, notification and   |
-//| journal line, now gives US Eastern time (EST/EDT with US daylight |
-//| saving, from TimeGMT()) instead of the VPS machine's local clock. |
-//| Trading logic unchanged. Pre-change build: archives/*-20261209.   |
+//| 2026-12-10: §87 HARDENED VPS BUILD promoted (user instruction),  |
+//| from experiments/experimental-hardened-vps-ea.mq5 (notes §87/88).|
+//| Brings every 2026-12-10 execution/plumbing/§75 fix (close filling|
+//| mode, order-first alerts + Telegram timeout/backoff/BOM strip,   |
+//| ValidPx EMPTY_VALUE guards, per-symbol M1 bar gate, XM session   |
+//| trade guard, R2 push+Telegram, retryable M1-since-entry R4 peak, |
+//| short missing-SL & breached-disaster-SL fix, persistent §75 KL   |
+//| state, unified SL+TP modify, deduplicated handles, heartbeat)    |
+//| PLUS §85 D1 trend on all tiers, §86 HTF loss filters (H4 cloud   |
+//| gap + H4 stretch cap), aggressive $100 multi-account turbo-pyr   |
+//| defaults, and strong $1k-$15k withdrawal milestone alerts.       |
+//| Review R1 remains OFF. Magic stays 20260858.                     |
+//| Pre-promotion build: archives/*-archived20261210.mq5.            |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
-//| 2026-12-08: TELEGRAM FILE FALLBACK (user instruction, VPS only).  |
-//| When InpTelegramToken or InpTelegramChatId is empty, OnInit reads |
-//| it from MQL5/Files/telegram.txt (lines token=... and chat_id=...; |
-//| blank lines and # comments ignored), so a lost or unsaved chart   |
-//| profile can no longer switch Telegram off. OnInit always logs     |
-//| whether Telegram is ON or OFF and where its settings came from.   |
-//| Keep the file on the VPS only, never in the repo. Trading logic   |
-//| unchanged. Pre-change build: archives/*-archived20261208.         |
+//| 2026-12-09: NEW YORK TIME on alerts (user instruction, VPS only).|
+//| PCTime() gives US Eastern time (EST/EDT from TimeGMT()).         |
+//| Pre-change build: archives/*-archived20261209.mq5.               |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
-//| 2026-12-02: TELEGRAM COPY of every alert (user instruction, VPS   |
-//| build only — the desktop twin does not have it). Each message the |
-//| desktop build pops as an Alert() is also posted to a Telegram bot |
-//| chat via WebRequest when InpTelegramToken + InpTelegramChatId are |
-//| set (empty = off, never in the tester). The terminal must allow   |
-//| https://api.telegram.org under Tools > Options > Expert Advisors. |
-//| Trading logic unchanged. Pre-change build: archives/*-20261202.   |
+//| 2026-12-08: TELEGRAM FILE FALLBACK (user instruction, VPS only). |
+//| Reads MQL5/Files/telegram.txt when inputs are empty.             |
+//| Pre-change build: archives/*-archived20261208.mq5.               |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
-//| 2026-12-01: §75 HTF KEY-LEVEL TP merged in (user instruction),   |
-//| promoted from experiments/experimental-htf-keylevel-tp-vps-ea.mq5.|
-//| Key-level TP, late-candle hold, H4+D1 hold, re-entry lock and the |
-//| first-touch reversal (half lots) — see EXPERIMENTAL-NOTES §75.     |
-//| Simulator results only; NOT compiled or run in the MT5 tester.    |
-//| Magic stays 20260858. Pre-merge build: archives/*-archived20261201.  |
+//| 2026-12-02: TELEGRAM COPY of every alert (VPS build only).       |
+//| Pre-change build: archives/*-archived20261202.mq5.               |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
-//| HTF KEY-LEVEL TP (notes §75) — merged into this build 2026-12-01  |
-//| Originally a copy of the VPS build (the pre-merge file is archived)|
-//| with five additions, each behind an input:                        |
-//|  1. KEY-LEVEL TP: every trend trade takes profit at the nearest   |
-//|     tenkan, kijun, Span A or Span B of H4, D1, W1 or MN1 above    |
-//|     its tier (InpKLMinTF; M30/H1 lines are not targets — price    |
-//|     ran through them 85-92% of the time; the H4 tier uses D1+),   |
-//|     at least InpKLFloorATR x ATR(tier) beyond the entry.          |
-//|     It is a broker TP, refreshed every closed M1 bar; a line that |
-//|     moves onto the price closes the trade at market. Lines are    |
-//|     read on each TF's last closed bar (shift 1), the spans being  |
-//|     the cloud drawn under that bar.                               |
-//|  2. LATE-CANDLE HOLD: a touch inside the last InpKLLateMin        |
-//|     minutes of the line's own TF bar (e.g. the final 10 minutes   |
-//|     of the H4 candle) does not take profit — the trade is held    |
-//|     and closed at market when that candle closes.                 |
-//|  3. H4+D1 HOLD: a key-level exit where an H4 line and a D1 (or    |
-//|     W1/MN1) line sit within InpKLConfTolATR x ATR(H4) of the exit |
-//|     blocks EVERY new trend entry until the next H4 bar opens —    |
-//|     even with M1, M5 and M15 aligned (overextension).             |
-//|  4. RE-ENTRY LOCK: after a key-level exit no tier re-enters the   |
-//|     same direction until a bar of the level's own TF closes       |
-//|     beyond the line (default), or the TP tier's chain breaks and  |
-//|     re-forms, or either (InpKLReentry).                           |
-//|  5. REVERSAL (on): an entry signal when price TOUCHES an H4, D1,  |
-//|     W1 or MN1 tenkan, kijun, Span A or Span B (the last closed M1 |
-//|     bar's range reaches that TF's line; InpRevTouchMode 2 uses the|
-//|     line's own candle instead) opens the opposite trade, one per  |
-//|     signalling tier, every reversal taking                        |
-//|     profit at the kijun of the LOWEST tier with one open, at      |
-//|     HALF the trend trade's lots (InpRevLotMult 0.5, never below   |
-//|     the broker minimum), stop beyond the line. Only a             |
-//|     line's FIRST touch is faded; a second touch is disregarded,   |
-//|     and a line once faded is never faded again until it moves to  |
-//|     a new level (InpRevNewLineATR x ATR of its TF). Kept in       |
-//|     terminal global variables, so a restart remembers it.         |
-//| Hold and lock live in memory only: a restart clears them.         |
-//| Everything else is the live build, byte for byte where possible.  |
+//| 2026-12-01: §75 HTF KEY-LEVEL TP merged (archive *-20261201).    |
+//| 2026-09-23: M5 tier off (InpM5Tier = false; archive *-20260923). |
+//| 2026-08-23: Robustness pack R2-R6 (archive *-20260823).          |
+//| 2026-08-20: M1-strict cloud bias (archive *-20260820).           |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
-//| Ichimoku Bottom-Up Stack EA (H1 bias) — M1-STRICT CLOUD BIAS      |
-//| The live VPS build since 2026-08-23. The M1-strict cloud-bias     |
-//| trading logic is unchanged (promoted 2026-08-20 from the most     |
-//| profitable cloud-bias experiment, user report 2026-08-20;         |
-//| $100 -> $14000 on Jan-Aug 2026 data); what is new is the          |
-//| ROBUSTNESS PACK below — review recommendations R2-R6, built and   |
-//| verified as experiments/experimental-bottomup-stack-m1-strict-    |
-//| cloud-bias-robustness-vps-ea.mq5. It replaces the previous VPS    |
-//| build, archived as archives/ichimoku-h4-m1-vps-ea-archived        |
-//| 20260823.mq5 and no longer deployed.                              |
-//| EXPERIMENTAL RULE — the only change vs the parent build: the      |
-//| cloud-bias gate (Span A vs Span B) requires M1 to be twisted the  |
-//| trade's way at BOTH the current bar (last closed bar) and the     |
-//| far end of the future cloud (Kijun bars ahead) — the full check.  |
-//| On M5 and above the CURRENT cloud may be any value, bullish or    |
-//| bearish; only the FUTURE cloud must be in the trade's direction.  |
-//| The gate applies to every tier (tier TF + the TF directly below   |
-//| it): the tier's own M5+ TF is checked future-only, and the M5     |
-//| tier additionally checks M1 with the full current+future rule —  |
-//| M1 is the only timeframe that must fully agree.                   |
-//| DIFFERENT MODEL: the top-down builds required every timeframe     |
-//| from the anchor down to M1 to agree before a single trade could   |
-//| open. This build is BOTTOM-UP — the stack is grown upward from    |
-//| M1 and each tier trades its own chain — with DIRECTION granted    |
-//| by a bias timeframe (H4 primary, H1 stand-in) instead of by       |
-//| top-down agreement.                                               |
-//| Entry: per-TF alignment (price + chikou above/below tenkan,       |
-//|        kijun and cloud), checked BOTTOM-UP: a tier opens only     |
-//|        when the full stack M1..tier TF is aligned in one          |
-//|        direction:                                                 |
-//|          Tier M5 : M1 + M5 aligned              -> open trade     |
-//|          Tier M15: M1 + M5 + M15 aligned        -> open trade     |
-//|          Tier M30: M1 + M5 + M15 + M30 aligned  -> open trade     |
-//|          Tier H1 : M1 ... H1 aligned            -> open trade     |
-//|          Tier H4 : M1 ... H4 aligned            -> open trade     |
-//|        M1 alone never trades — it is only the start of the stack. |
-//|        The cloud bias gate (Span A vs Span B) applies to the tier |
-//|        TF and the TF directly below it: M1 must be twisted the     |
-//|        trade's way at both the current bar and the far end of the |
-//|        future cloud; M5 and above need only the far end — the     |
-//|        current cloud may be either direction. H4 is the bias for  |
-//|        the whole stack (H4 bullish -> buys only, bearish -> sells |
-//|        only, flat -> no trades), and the H4 tier itself is also   |
-//|        gated by the D1 bias: D1 bullish -> only H4 buys, D1       |
-//|        bearish -> only H4 sells, D1 in the cloud -> no H4 trades. |
-//|        H1 BIAS: an unaligned H4 would otherwise freeze the whole  |
-//|        stack, including M5. The lower tiers get a second, smaller |
-//|        bias to fall back on: when H4 carries no direction, a tier |
-//|        at or below InpH1BiasMaxTier may open provided H1 itself   |
-//|        is aligned (same price+chikou test) with the trade. H4     |
-//|        aligned WITH the trade is still the primary path; H4       |
-//|        aligned AGAINST the trade stays blocked unless             |
-//|        InpH1BiasMode = H1BIAS_ALWAYS. The H4 tier never uses the  |
-//|        stand-in, and the D1 filter on the H4 tier is untouched.   |
-//| Exit:  price TOUCHES the level TF's cloud edge (no wait for a  |
-//|        candle close inside the kumo). A long exits when the bid |
-//|        touches the cloud's upper edge; a short when the ask     |
-//|        touches the lower edge. A very strong REJECTION candle   |
-//|        against the trade also closes it (sweeps the recent      |
-//|        swing extreme of InpRejSwingBars bars, wick >=           |
-//|        InpRejWickPct of the range, close in the outer           |
-//|        InpRejClosePct — all four conditions must hold). No      |
-//|        entry stop loss in this build — the trade runs until an |
-//|        exit, with the profit protection layer taking over once  |
-//|        it turns green:                                          |
-//|          Break-even   : profit >= ATR threshold (tighter for the  |
-//|                         H1/H4 levels) -> SL to entry + cover      |
-//|          Chandelier   : H1/H4 levels trail the stop behind the    |
-//|                         peak once profitable (InpTrailActivateATR);|
-//|                         M5/M15/M30 keep the spike-gated trail     |
-//|                         (InpSpikeLockATR), only ever tightening   |
-//|        ATR comes from each level's own TF.                        |
-//| Risk:  single position per level per symbol, but consolidation:   |
-//|        when several tiers align at once only the LARGEST opens,   |
-//|        and any smaller tier already running on the symbol is      |
-//|        closed first — so at most one position per symbol runs at  |
-//|        a time (the highest aligned tier). Every trade risks a     |
-//|        fixed % of the ACTUAL equity at entry, de-risking as the   |
-//|        account grows: tier 1 below $7000 (M5/M15 1%, M30 5%, H1   |
-//|        10%, H4 20%), tier 2 half regime $7000-$13000              |
-//|        (0.5/0.5/2.5/5/10), tier 3 tiny regime $13000+             |
-//|        (0.1/0.1/0.2/1/2), against the reference distance           |
-//|        ATR(level TF) x InpRiskATRMult (sizing basis only — no     |
-//|        entry stop is attached). No multipliers, no streak         |
-//|        compounding.                                               |
-//| VPS:   no Alert() popups and no equity alert — every entry/exit   |
-//|        sends a SendNotification push and a journal Print, and all |
-//|        logic runs only on closed M1 bars (once per minute) to     |
-//|        keep CPU/network use on a cheap VPS negligible. The        |
-//|        desktop counterpart ichimoku-h4-m1-mt5pc-ea.mq5 restores   |
-//|        the popups and the weekly equity reminder.                 |
-//| Magic: 20260858 — carried over from the experiment it was         |
-//|        promoted from, so positions it already opened keep being   |
-//|        managed. Distinct from the desktop twin (20260860) and     |
-//|        from the retired builds (20260850 VPS / 20260852 desktop). |
+//| Ichimoku Bottom-Up Stack EA — LIVE VPS BUILD (magic 20260858)    |
+//| Desktop twin: ichimoku-h4-m1-mt5pc-ea.mq5 (magic 20260860).      |
 //|                                                                  |
-//| ROBUSTNESS PACK (live since 2026-08-23) — five hardening changes |
-//| (review recommendations R2-R6), promoted verbatim from the       |
-//| robustness experimental fork.                                    |
-//|   R2 UNKNOWN-POSITION GUARD: a magic-matching position whose     |
-//|      comment no longer names a level (brokers may rewrite or     |
-//|      truncate comments on partial fills / server events) used to |
-//|      be invisible — orphaned from BE/trail/cloud exits while the |
-//|      EA opened duplicates behind it. It is now logged once per   |
-//|      ticket and BLOCKS new entries on that symbol until it is    |
-//|      gone. Exits/protection for known levels still run.          |
-//|   R3 DISASTER STOP: every entry carries a wide hard SL of        |
-//|      ATR(level TF) x InpDisasterATRMult (default 8) so a gap or  |
-//|      a dead VPS/link cannot run unbounded. Break-even and the    |
-//|      chandelier still take over once green; a missing stop       |
-//|      self-heals in ManageLevelProtection().                      |
-//|   R4 PEAK REBUILD: after a restart mid-trade the chandelier      |
-//|      references are rebuilt from level-TF history since the      |
-//|      position's open time instead of collapsing to the open      |
-//|      price (which left the trail far looser than before).        |
-//|   R5 ORDER ROBUSTNESS: SetTypeFillingBySymbol() before every     |
-//|      order (the FOK default breaks on IOC-only brokers), and     |
-//|      the margin cap commits at most InpMarginUsePct % (default   |
-//|      80) of free margin per order instead of 100%.               |
-//|   R6 TWIN RULE: the desktop build ichimoku-h4-m1-mt5pc-ea.mq5    |
-//|      carries this exact pack; the only intended differences are  |
-//|      the magic number, the Alert() popups and the weekly equity  |
-//|      reminder (see AGENTS.md). Deliberately NOT implemented      |
-//|      (user decision): recommendation R1, the supersede invariant |
-//|      guard that would abort a new entry while an existing        |
-//|      higher-tier position survives its close attempt.            |
-//| Magic: 20260858 — carried over from the previous VPS build so    |
-//|        positions it already opened keep being managed. Distinct  |
-//|        from the desktop twin (20260860) and the retired builds.  |
-//| M5 TIER DROPPED (2026-09-23): no new M5 entries (InpM5Tier =     |
-//| false); M15, M30, H1 and H4 trade as before. Real-tick backtests |
-//| on GOLDm# (notes §48): M5 was ~half of all trades at profit      |
-//| factor ~1.1, and without it account PF rose 1.38 -> 1.52 (2026)  |
-//| and 1.88 -> 2.03 (2025) at the same net profit. Because M5 was   |
-//| the only tier checked against the full M1 cloud rule, that rule  |
-//| now applies to no tier. Pre-change build archived as the         |
-//| -archived20260923 pair. Magic unchanged, so an open M5 position  |
-//| is still managed to its exit.                                    |
+//| KEY HARDENING & STRATEGY LAYER (promoted from §87):              |
+//|  Execution & Plumbing (always-on bug fixes or default-on):       |
+//|   * C3  SetTypeFillingBySymbol() before EVERY close as well as   |
+//|         every open (prevents 10030 INVALID_FILL after restart).  |
+//|   * C4  Broker close/open orders execute BEFORE Telegram()/push; |
+//|         InpQuietRetries deduplicates failed-exit alerts; 2 s     |
+//|         Telegram timeout + failure backoff circuit breaker.      |
+//|   * H1  ValidPx() guards on all Ichimoku reads (blocks EMPTY_    |
+//|         VALUE / DBL_MAX false bearish signals & phantom exits).  |
+//|   * H2  §75 KLBarEnd/KLBarOpen zero-time guards, persistent KL   |
+//|         hold/lock/floor/TP/touch-in GVs (InpPersistKLState),     |
+//|         per-direction reversal kijun TP, logged ManageReversals  |
+//|         errors, fixed klHold loop break, no lower-TF lock        |
+//|         overwrite, and InpRevNoConflict isolation.               |
+//|   * H3  InpShortStopFix (slCur == 0.0 no longer blocks short BE/ |
+//|         trail) + InpDisasterBreachClose (market close if past    |
+//|         unattached disaster stop).                               |
+//|   * H4  Per-symbol iTime(PERIOD_M1, 1) bar gating replaces the   |
+//|         global lastMinuteKey shortcut (no 60 s rollover skips).  |
+//|   * H5  LogUnknownOnce() sends push + Telegram and prunes closed |
+//|         tickets; InpPeakSinceEntry uses M1 bars since entry with |
+//|         retryable cold-start R4 peak rebuild.                    |
+//|   * H6  InpHeartbeatMin writes MQL5/Files/heartbeat_<MAGIC>.txt  |
+//|         for external VPS health checks (0 = off).                |
+//|   * M1-M7 Deduplicated indicator handles initialized to          |
+//|         INVALID_HANDLE; per-bar alignment & KL caching; single   |
+//|         unified SL+TP PositionModify across all tier tickets;    |
+//|         InpUseFillPrice; ResultRetcode DONE/DONE_PARTIAL check;  |
+//|         InpNoSameBarReentry; connectivity/AutoTrading/session    |
+//|         check; NormalizeLots precision; pre-supersede sizing     |
+//|         feasibility check (R1 remains OFF per project rule);     |
+//|         UTF-8 BOM strip in LoadTelegramConfig(); SYMBOL_DIGITS   |
+//|         log formatting; shared AlignOn() helper.                 |
+//|  Aggressive Multi-Account $100 Defaults (turbo-pyr profile):     |
+//|   * C1  InpOnePosition = false (pyramids M15..H4 into D1 trends; |
+//|         set true for conservative single-position mode);         |
+//|         InpRevEnabled = true with InpRevNoConflict = true.       |
+//|   * C2  Full live risk bands (InpRiskScale = 1.0; dial 1.25-1.5  |
+//|         for faster scaling), InpProfitFloorEnabled = false and   |
+//|         InpTierRatchetHWM = false (never pauses/stalls on dips); |
+//|         strong Telegram + Push withdrawal alerts at $1k/$3k/$5k/ |
+//|         $7k/$9k/$13k/$15k (InpWithdrawMilestones). Optional §74  |
+//|         capital brakes & profit floor remain available via input.|
+//|   * C5  InpD1TrendAllTiers = true (§85 D1 trend scope for all    |
+//|         tiers; set false for the parent H4-only D1 filter).      |
+//|   * §86 InpHTFH4CloudGap = true (M15/M30 > 1 ATR(H4) beyond H4   |
+//|         cloud), InpHTFStretchCap = true (H1/H4 <= 4.5 ATR(H4)    |
+//|         beyond H4 kijun), plus optional off-by-default D1 tenkan |
+//|         and D1 cloud filters — all guarded with ValidPx().       |
+//|   * XM  InpSessionTradeGuard = true uses SymbolInfoSessionTrade  |
+//|         to skip quote-only open minutes (e.g. Mon 01:00 10018).  |
+//|                                                                  |
+//| STATUS: compiled clean in MetaEditor64 (0 errors, 0 warnings);   |
+//| backtested in MT5 Strategy Tester on XM GOLDm# M1-OHLC (2025-26) |
+//| — see EXPERIMENTAL-NOTES.md §87. Real-tick (Model=4) & 2024 runs |
+//| still recommended before live capital.                           |
 //| Author: Neo Malesa                                               |
 //+------------------------------------------------------------------+
 #property strict
 
 #include <Trade/Trade.mqh>
 
-//--- Input Parameters ---
+//==================================================================
+// 1. INPUTS
+//==================================================================
+
+//--- Core Parameters ---
 input string Symbols  = "GOLDm#";
 input int    Tenkan   = 9;
 input int    Kijun    = 26;
@@ -225,8 +111,8 @@ input int    SenkouB  = 52;
 input int    Slippage = 30;
 
 input group  "Risk Management (per level, % of actual equity)"
-input double InpFixedLots       = 0.10;   // Fixed lots fallback (sizing data unavailable)
-input double InpRiskATRMult     = 2.0;    // Reference stop distance = ATR(level TF) x this (risk sizing basis)
+input double InpFixedLots       = 0.10;   // Fixed lots fallback (used only when InpSkipOnNoSizing = false)
+input double InpRiskATRMult     = 2.0;    // Reference stop distance = ATR(level TF) x this (risk sizing floor)
 input double InpRiskTier2At     = 7000.0; // Equity where risk drops to tier 2 (half regime)
 input double InpRiskTier3At     = 13000.0;// Equity where risk drops to tier 3 (tiny regime)
 input double InpRiskPctM5       = 1.0;    // M5   — tier 1 (equity < Tier2At)
@@ -244,39 +130,30 @@ input double InpRiskPctM15_T3   = 0.1;    // M15  — tier 3
 input double InpRiskPctM30_T3   = 0.2;    // M30  — tier 3
 input double InpRiskPctH1_T3    = 1.0;    // H1   — tier 3
 input double InpRiskPctH4_T3    = 2.0;    // H4   — tier 3
-input double InpMarginUsePct     = 80.0;   // Max % of FREE margin one order may commit (R5; parent used 100%)
+input double InpMarginUsePct    = 80.0;   // Max % of FREE margin one order may commit
 
-// H1 stand-in bias mode — what the lower tiers may do when the H4 bias
-// does not carry the trade.
-//   H1BIAS_OFF     : no stand-in; H4 governs every tier on its own
-//   H1BIAS_FLAT_H4 : stand-in allowed only while H4 is FLAT (unaligned /
-//                    in its cloud) — never against an aligned H4
-//   H1BIAS_ALWAYS  : stand-in allowed even when H4 is aligned the OTHER
-//                    way (counter-H4 trading on the lower tiers)
 enum ENUM_H1_BIAS_MODE { H1BIAS_OFF = 0, H1BIAS_FLAT_H4 = 1, H1BIAS_ALWAYS = 2 };
-
-// Highest tier permitted to enter on the H1 stand-in bias. The H4 tier is
-// deliberately absent — it always needs H4 (and D1) itself.
 enum ENUM_H1_BIAS_TIER { H1TIER_M5 = 0, H1TIER_M15 = 1, H1TIER_M30 = 2, H1TIER_H1 = 3 };
 
 input group  "Entry Filters"
-input bool   InpCloudBiasEnabled = true;   // Require Span A vs Span B bias: M1 current+future must agree; M5+ future cloud only
-input bool   InpH4Bias           = true;   // H4 is the bias — tiers trade in H4's direction (H4 flat = no trades unless the H1 bias stands in)
-input bool   InpD1Filter         = true;   // D1 filter for the H4 tier: H4 trades only in the D1's direction; D1 in the cloud = no H4 trades
+input bool   InpCloudBiasEnabled = true;   // Require Span A vs Span B bias: M1 current+future; M5+ future cloud only
+input bool   InpH4Bias           = true;   // H4 is the bias (H4 flat = no trades unless H1 stands in)
+input bool   InpD1Filter         = true;   // D1 filter for the H4 tier (D1 in cloud = no H4 trades)
+input bool   InpD1TrendAllTiers  = true;   // §85: require D1 alignment for EVERY tier (false = live H4-only D1 filter)
 input int    InpMaxSpreadPoints  = 60;     // Max spread in points to allow entry (0 = no limit)
-input bool   InpM5Tier           = false;  // M5 tier opens trades (dropped 2026-09-23 — see notes §48)
+input bool   InpM5Tier           = false;  // M5 tier opens trades (dropped 2026-09-23 — notes §48)
 
 input group  "H1 Bias (lets the lower tiers trade when H4 is flat)"
-input ENUM_H1_BIAS_MODE InpH1BiasMode    = H1BIAS_FLAT_H4; // 0=off (H4 only), 1=stand in only while H4 is flat, 2=stand in even against an aligned H4
-input ENUM_H1_BIAS_TIER InpH1BiasMaxTier = H1TIER_M30;     // Highest tier allowed to enter on the H1 bias (0=M5, 1=M15, 2=M30, 3=H1)
-input bool   InpH1BiasCloudCheck = true;   // Also require the H1 cloud (Span A vs Span B) to carry the trade's bias
+input ENUM_H1_BIAS_MODE InpH1BiasMode    = H1BIAS_FLAT_H4; // 0=off, 1=stand in only while H4 is flat, 2=even against H4
+input ENUM_H1_BIAS_TIER InpH1BiasMaxTier = H1TIER_M30;     // Highest tier allowed on H1 bias (0=M5, 1=M15, 2=M30, 3=H1)
+input bool   InpH1BiasCloudCheck = true;   // Also require the H1 future cloud (Span A vs Span B) to match
 
 input group  "Profit Protection"
 input int    InpATRPeriod         = 14;    // ATR period (each level uses its own TF's ATR)
 input double InpBEProfitATR       = 1.0;   // BE arms once profit >= this x ATR (M5/M15/M30 levels)
 input double InpBEProfitH1H4      = 0.5;   // BE arms once profit >= this x ATR (H1/H4 levels — tighter)
 input int    InpBECoverPoints     = 15;    // Points beyond entry for the BE stop (covers spread)
-input double InpSpikeLockATR      = 2.0;   // Chandelier trail arms once profit >= this x ATR (M5/M15/M30 spike lock)
+input double InpSpikeLockATR      = 2.0;   // Chandelier trail arms once profit >= this x ATR (M5/M15/M30)
 input double InpTrailActivateATR  = 0.5;   // H1/H4 chandelier trail arms once profit >= this x ATR
 input double InpTrailATR          = 1.0;   // Trail distance behind the peak, x ATR (level TF)
 
@@ -285,129 +162,553 @@ input bool   InpDisasterStopEnabled = true;   // Attach a wide hard SL at entry 
 input double InpDisasterATRMult     = 8.0;    // Disaster stop distance = ATR(level TF) x this
 
 input group  "Rejection Exit (strong rejection candle)"
-input bool   InpRejectionExit = false;  // Close a trade when a very strong rejection candle forms against it on the tier TF
+input bool   InpRejectionExit = false;  // Close on a very strong rejection candle against the trade on tier TF
 input int    InpRejSwingBars  = 8;      // Recent swing window (bars) the rejection candle must sweep
-input double InpRejWickPct    = 0.5;    // Wick must be >= this fraction of the candle's total range
-input double InpRejClosePct   = 0.35;   // Close must sit in the outermost this fraction of the range (strong close-back)
+input double InpRejWickPct    = 0.5;    // Wick must be >= this fraction of total candle range
+input double InpRejClosePct   = 0.35;   // Close must sit in the outermost this fraction of the range
 
-// §75 key-level TFs. A tier only ever uses lines of TFs ABOVE its own.
 enum ENUM_KL_TF { KLTF_M15 = 0, KLTF_M30 = 1, KLTF_H1 = 2, KLTF_H4 = 3, KLTF_D1 = 4, KLTF_W1 = 5, KLTF_MN1 = 6 };
 enum ENUM_KL_REENTRY { KLRE_NONE = 0, KLRE_REALIGN = 1, KLRE_BREACH = 2, KLRE_EITHER = 3 };
-// What counts as a touch of an H4/D1/W1/MN1 line for the reversal:
-//   REVT_PRICE   : price reaches the line now — the last closed M1 bar's range reaches it
-//   REVT_TF_BAR  : the line's own candle (the H4 candle for an H4 line) has reached it at any time since
-//                  it opened; a first touch is then the first candle to touch, and it ends when a whole
-//                  candle closes without touching (simulated: lost — it keeps firing after a breakout)
 enum ENUM_REV_TOUCH { REVT_PRICE = 1, REVT_TF_BAR = 2 };
 
-input group  "HTF Key-Level TP (notes §75)"
-input bool   InpKLTP            = true;     // TP at the nearest tenkan/kijun/Span A/Span B of a TF above the tier
-input ENUM_KL_TF InpKLMinTF     = KLTF_H4;  // Lowest TF whose lines count: H4, D1, W1, MN1 (user, 2026-11-27); a tier never uses its own TF or below
-input double InpKLFloorATR      = 1.0;      // A line must be at least this x ATR(tier) beyond the entry to be a target
-input int    InpKLLateMin       = 10;       // Touch in the last N minutes of the line's TF bar: hold, close at its close (0 = off)
-input bool   InpKLConfHold      = true;     // H4 + D1/W1/MN1 line at the exit: no new trend entries until the next H4 bar
-input double InpKLConfTolATR    = 0.25;     // ... lines within this x ATR(H4) of the exit price count as confluence
-input ENUM_KL_REENTRY InpKLReentry = KLRE_BREACH; // Same-direction re-entry after a key-level exit waits for: 0 none, 1 realign, 2 close beyond, 3 either
-input bool   InpKLBreachLevelTF = true;     // The close beyond is on the line's own TF (false = on the tier's TF)
-input double InpKLBreachBufATR  = 0.0;      // ... beyond the line by this x ATR of that TF
-input bool   InpKLLockAllTiers  = true;     // The lock covers every tier (false = the TP tier and smaller only)
+input group  "HTF Key-Level TP (notes §75, hardened §87)"
+input bool   InpKLTP            = true;     // TP at nearest tenkan/kijun/Span A/Span B of a TF above the tier
+input ENUM_KL_TF InpKLMinTF     = KLTF_H4;  // Lowest TF whose lines count (H4..MN1; tier never uses own TF or below)
+input double InpKLFloorATR      = 1.0;      // Target line must be at least this x ATR(tier) beyond entry
+input int    InpKLLateMin       = 10;       // Touch in last N minutes of line's TF bar: hold to close (0 = off)
+input bool   InpKLConfHold      = true;     // H4 + D1/W1/MN1 line at exit: block trend entries until next H4 bar
+input double InpKLConfTolATR    = 0.25;     // Lines within this x ATR(H4) of exit count as confluence
+input ENUM_KL_REENTRY InpKLReentry = KLRE_BREACH; // Same-direction re-entry lock: 0 none, 1 realign, 2 breach, 3 either
+input bool   InpKLBreachLevelTF = true;     // Close beyond is on the line's own TF (false = tier TF)
+input double InpKLBreachBufATR  = 0.0;      // Close beyond buffer x ATR of that TF
+input bool   InpKLLockAllTiers  = true;     // Lock covers every tier (false = TP tier and smaller only)
+input bool   InpPersistKLState  = true;     // §87: persist KL floor, late-candle hold, H4+D1 hold, lock & tchIn in GVs
 
-input group  "Reversal at a key level (notes §75)"
-input bool   InpRevEnabled      = true;     // Entry signal at a key line the last M1 bar TOUCHED opens the opposite trade instead
-input ENUM_REV_TOUCH InpRevTouchMode = REVT_PRICE; // 1 = price touches the line now, 2 = the line's own candle touched it
-input double InpRevTolATR       = 0.0;      // Widen the touching range by this x ATR(tier) (0 = a real touch)
+input group  "Reversal at a key level (notes §75, hardened §87)"
+input bool   InpRevEnabled      = true;     // Fade first touch of H4..MN1 key lines (protected by InpRevNoConflict)
+input bool   InpRevNoConflict   = true;     // §87: block reversals while a trend trade is open, trend while reversal open, & opposing reversals
+input ENUM_REV_TOUCH InpRevTouchMode = REVT_PRICE; // 1 = M1 bar touches line now, 2 = line's forming TF candle touched it
+input double InpRevTolATR       = 0.0;      // Widen touching range by this x ATR(tier)
 input double InpRevStopATR      = 1.0;      // Stop this x ATR(tier) beyond the line
-input double InpRevMinRR        = 0.0;      // Skip when (distance to the kijun) / (distance to the stop) is below this
-input double InpRevLotMult      = 0.5;      // x the trend trade's lots: half the trend risk (user, 2026-11-27)
+input double InpRevMinRR        = 0.0;      // Skip when (distance to kijun) / (distance to stop) < this
+input double InpRevLotMult      = 0.5;      // x the trend trade's lots
 input int    InpRevMinTier      = 1;        // Lowest tier that may fade (0=M5 1=M15 2=M30 3=H1 4=H4)
 input int    InpRevMaxTier      = 3;        // Highest tier that may fade
-input bool   InpRevFirstTouch   = true;     // Fade only a line's FIRST touch; a second touch is disregarded
-input bool   InpRevOncePerLine  = true;     // A line that has been faded is never faded again (any later touch is ignored)
-input double InpRevNewLineATR   = 1.0;      // ... until its value moves this x ATR(its TF) from the faded value (a new line)
+input bool   InpRevFirstTouch   = true;     // Fade only a line's FIRST touch
+input bool   InpRevOncePerLine  = true;     // A faded line is never faded again until it moves to a new level
+input double InpRevNewLineATR   = 1.0;      // ... moved this x ATR(its TF) from the faded value
 
-input group  "Telegram (copy of every alert)"
-input string InpTelegramToken   = "";       // Bot token from @BotFather (empty = read MQL5/Files/telegram.txt; neither = off)
-input string InpTelegramChatId  = "";       // Chat id the bot posts to (your user id, or a group id)
-// An empty input falls back to MQL5/Files/telegram.txt (token=... / chat_id=...)
-#define TG_FILE "telegram.txt"
-string tgToken = "";                            // effective token: input, else TG_FILE
-string tgChat  = "";                            // effective chat id: input, else TG_FILE
+input group  "HTF Loss Filters (notes §86, ValidPx-hardened in §87)"
+input bool   InpHTFH4CloudGap     = true;   // Rule A: lower tiers blocked unless bid > this x ATR(H4) beyond H4 cloud
+input double InpHTFH4CloudGapATR  = 1.0;    // ... ATR(H4) gap threshold
+input int    InpHTFH4CloudMaxTier = 2;      // ... applies up to this tier (0=M5 1=M15 2=M30 3=H1)
+input bool   InpHTFStretchCap     = true;   // Rule D: upper tiers blocked when bid > this x ATR(H4) beyond H4 kijun
+input double InpHTFStretchATR     = 4.5;    // ... ATR(H4) stretch threshold
+input int    InpHTFStretchMinTier = 3;      // ... applies from this tier up (1=M15 2=M30 3=H1 4=H4; set 1 to block M15/M30 too)
+input bool   InpHTFD1Tenkan       = false;  // Rule B (off; redundant with InpD1TrendAllTiers): M15/M30 < ATR(D1) beyond D1 tenkan
+input double InpHTFD1TenkanATR    = 0.7;
+input bool   InpHTFD1Cloud        = false;  // Rule C (off; redundant with InpD1TrendAllTiers): M15/M30 wrong side of D1 cloud
+input double InpHTFD1CloudATR     = 1.0;
+input int    InpHTFD1MaxTier      = 2;      // Tiers up to this one use Rules B and C
 
-//--- Constants and Global Variables ---
+input group  "Hardening A — Defect Fixes (§87; all false = legacy live behavior)"
+input bool   InpOnePosition         = false;// C1: true = strict 1 pos/sym (conservative); false = pyramid M15..H4 in D1 trends (turbo-pyr)
+input bool   InpPeakSinceEntry      = true; // H5: chandelier peak from M1 bars since entry (not forming tier bar)
+input bool   InpDisasterBreachClose = true; // H3: close at market when price is past unattached disaster stop
+input bool   InpSkipOnNoSizing      = true; // M6: skip tier when risk % = 0 or sizing data missing (parent: InpFixedLots)
+input bool   InpMarginSkip          = true; // C2: skip order when free-margin cap cannot fit broker minimum lot
+input bool   InpUseFillPrice        = true; // M4: BE/trail/klFloor reference = actual fill price (trade.ResultPrice)
+input bool   InpShortStopFix        = true; // H3: short with slCur == 0.0 can still get BE and chandelier trail
+input bool   InpQuietRetries        = true; // C4: send failed-exit/supersede push/Telegram once per trade (not per min)
+input bool   InpNoSameBarReentry    = true; // M4: do not re-enter a tier on the same M1 bar it just exited
+input bool   InpSessionTradeGuard   = true; // XM: skip quote-only minutes outside SymbolInfoSessionTrade (avoids 10018)
+
+input group  "Milestone Ratchet, Profit-Floor Lock & Withdrawal Alerts (§87)"
+input bool   InpTierRatchetHWM      = false;  // #1 Optional: lock $7k/$13k tiers to HWM one-way (false = full aggressive scaling)
+input bool   InpProfitFloorEnabled  = false;  // #2 Optional: close all & pause at profit floor (false = never pauses; rely on withdrawal alerts)
+input double InpFloorAtTier2        = 5500.0; // Minimum floor once HWM >= Tier2At ($7k) when InpProfitFloorEnabled = true (0 = off)
+input double InpFloorTrailTier2Pct  = 0.0;    // Above Tier2At ($7k), optional HWM trail % (0 = fixed Tier2 floor $5.5k; 25% trips mid-run pullbacks)
+input double InpFloorAtTier3        = 11000.0;// Minimum floor once HWM >= Tier3At ($13k) when InpProfitFloorEnabled = true (0 = off)
+input double InpFloorTrailPct       = 15.0;   // Above Tier3At ($13k), tighten trail to HWM x (1 - this/100) (0 = off)
+input string InpWithdrawMilestones  = "1000,3000,5000,7000,9000,13000,15000"; // Strong Telegram/Push withdrawal alerts (empty = off)
+input double InpWithdrawSuggestPct  = 30.0;   // Suggested % of equity to bank in milestone alerts (0 = no suggestion)
+input bool   InpResetProfitLock     = false;  // Set true once after withdrawing to clear lock, reset HWM & milestones
+
+input group  "Hardening B — Capital Protection (§74/§87; 0 or -1 = off; turbo-pyr default off)"
+input bool   InpSizeOnCloudDist     = false;// C2: size on max(ATR x InpRiskATRMult, distance to tier cloud), capped at disaster SL
+input double InpRiskScale           = 1.0;  // C2: multiplies every risk band (1.0 = full live bands, 0.5 = conservative half bands)
+input double InpMaxOpenRiskPct      = 0.0;  // C2: cap total hard-SL risk across all positions on symbol (% of equity; 0 = off, 30 = conservative)
+input double InpDailyLossPct        = 0.0;  // C2: block new entries for server day once equity drops this % from day start (0 = off, 5 = conservative)
+input double InpWeeklyLossPct       = 0.0;  // C2: block new entries for server week once equity drops this % from week start (0 = off, 10 = conservative)
+input double InpDDRiskAtPct         = 0.0;  // C2: cut risk by InpDDRiskFactor while equity >= this % below HWM (0 = off, 25 = conservative)
+input double InpDDRiskFactor        = 0.5;  // C2: risk multiplier while in drawdown cut
+input bool   InpDDResetHWM          = false;// Reset stored equity HWM to current equity at startup
+input int    InpFriFlatHour         = -1;   // C2: close all positions on Friday at/after this server hour (-1 = off, 22 = conservative)
+input bool   InpNotifyGuards        = true; // Send one push + Telegram when daily/weekly loss limit engages
+
+input group  "Ops & Heartbeat (§87)"
+input int    InpHeartbeatMin        = 5;    // H6: write MQL5/Files/heartbeat_<MAGIC>.txt every N min (0 = off)
+
+input group  "Telegram (VPS only, §77/§79/§83/§87)"
+input string InpTelegramToken       = "";   // Bot token (empty = read MQL5/Files/telegram.txt; neither = off)
+input string InpTelegramChatId      = "";   // Chat id (empty = read MQL5/Files/telegram.txt)
+input int    InpTelegramTimeoutMs   = 2000; // C4: WebRequest timeout in ms (parent: 5000)
+input int    InpTelegramBackoffMin  = 5;    // C4: pause Telegram for N min after 3 consecutive send failures (0 = off)
+
+//==================================================================
+// 2. CONSTANTS AND GLOBAL STATE
+//==================================================================
+
+#define TG_FILE  "telegram.txt"
 #define MAX_SYMS 60
 #define LEVELS   5      // tradable levels: M5, M15, M30, H1, H4
 #define TFS      6      // stack: M1, M5, M15, M30, H1, H4
-#define IDX_H1   4      // index of H1 in tfs[] — the stand-in bias TF
-#define IDX_H4   5      // index of H4 in tfs[] — the primary bias TF
+#define IDX_H1   4      // index of H1 in tfs[]
+#define IDX_H4   5      // index of H4 in tfs[]
+#define KLN      7      // key-level TFs: M15, M30, H1, H4, D1, W1, MN1
+#define KL_H4    3      // index of H4 in klTf[]
+#define KL_D1    4      // index of D1 in klTf[]
+#define KL_W1    5      // index of W1 in klTf[]
+#define KL_MN1   6      // index of MN1 in klTf[]
 
-ENUM_TIMEFRAMES tfs[TFS] = { PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_M30, PERIOD_H1, PERIOD_H4 };
-string          tfName[TFS] = { "M1", "M5", "M15", "M30", "H1", "H4" };
+int MAGIC = 20260858;   // live VPS build (desktop twin runs 20260860)
 
-int      ich[MAX_SYMS][TFS];
-int      ichD1[MAX_SYMS];           // D1 ichimoku handle — H4-tier bias filter
-int      atr[MAX_SYMS][LEVELS];       // ATR(level TF) — BE and spike-lock trail sizing
-string   syms[MAX_SYMS];
-int      symsCount = 0;
-datetime lastM1bar[MAX_SYMS];
-int      state[MAX_SYMS][LEVELS];     // per level: 0 = flat, 1 = long, -1 = short
-int      lastMinuteKey = -1;
-
-double   entryPrice[MAX_SYMS][LEVELS];   // reference entry price per level (BE + trail arming)
-double   peakHigh[MAX_SYMS][LEVELS];     // highest high since entry (long chandelier reference)
-double   peakLow[MAX_SYMS][LEVELS];      // lowest low since entry (short chandelier reference)
-bool     beMoved[MAX_SYMS][LEVELS];      // BE stop already moved to break even (one-shot)
-
-// R2: unknown-position guard. A position carrying our magic whose comment
-// no longer names a level cannot be managed (no BE/trail/cloud exit can
-// find it) — track it, block new entries on its symbol until it is gone,
-// and log it once per ticket (not once per minute).
-bool              symBlockedUnknown[MAX_SYMS];
-ulong             unknownLoggedTickets[64];
-int               unknownLoggedCount   = 0;
-
-// §75 key levels: M15 .. MN1. A tier's own TF has index lvl-1 (M15 tier = 0), so the lines
-// above tier lvl start at index lvl.
-#define KLN 7
-#define KL_H4 3
-ENUM_TIMEFRAMES klTf[KLN]   = { PERIOD_M15, PERIOD_M30, PERIOD_H1, PERIOD_H4, PERIOD_D1, PERIOD_W1, PERIOD_MN1 };
-string          klName[KLN] = { "M15", "M30", "H1", "H4", "D1", "W1", "MN1" };
-int      klIch[MAX_SYMS][KLN];
-int      klAtr[MAX_SYMS][KLN];
-double   klFloor[MAX_SYMS][LEVELS];     // profit floor a target line must lie beyond (fixed at entry)
-double   tpLine[MAX_SYMS][LEVELS];      // the line the broker TP sits on
-int      tpLi[MAX_SYMS][LEVELS];        // ... and its TF index
-long     posId[MAX_SYMS][LEVELS];       // position identifier, to read a broker TP fill from history
-datetime pendBar[MAX_SYMS][LEVELS];     // late-candle hold: open time of the line-TF bar to wait out (0 = none)
-int      pendLi[MAX_SYMS][LEVELS];
-double   pendLine[MAX_SYMS][LEVELS];
-datetime holdUntil[MAX_SYMS];           // H4+D1 hold: no trend entries before this time
-int      lockDir[MAX_SYMS];             // re-entry lock: direction (0 = none)
-int      lockTier[MAX_SYMS];
-double   lockLine[MAX_SYMS];
-int      lockLi[MAX_SYMS];              // TF index the close beyond is read on
-datetime lockBar[MAX_SYMS];             // open time of that TF's bar holding the exit
-int      revState[MAX_SYMS][LEVELS];    // reversal trade per tier: 0 / 1 / -1
-// First-touch count per key line (TF i, line q). A touch is a closed M1 bar whose range reaches the
-// line; it ends once price is 0.5 x ATR(H4) away. A line whose value moves 0.5 x ATR(H4) from its
-// first-touch value counts as a new line. In memory only.
-int      tchN[MAX_SYMS][KLN][4];
-double   tchV[MAX_SYMS][KLN][4];
-bool     tchIn[MAX_SYMS][KLN][4];
-bool     revUsed[MAX_SYMS][KLN][4];     // InpRevOncePerLine: the line has been faded ...
-double   revUsedV[MAX_SYMS][KLN][4];    // ... at this value
-int      revFiredI[MAX_SYMS][LEVELS];   // lines faded in the current minute, marked used after the scan
-int      revFiredQ[MAX_SYMS][LEVELS];
-string   klLineName[4] = { "tenkan", "kijun", "SSA", "SSB" };
-datetime tchBar[MAX_SYMS][KLN][4];      // REVT_TF_BAR: the line-TF candle being watched
-bool     tchBarHit[MAX_SYMS][KLN][4];   // ... and whether it has touched the line
-
-int MAGIC = 20260858;   // live VPS M1-strict build + robustness pack + §75 key-level TP (desktop twin runs 20260860)
+ENUM_TIMEFRAMES tfs[TFS]     = { PERIOD_M1, PERIOD_M5, PERIOD_M15, PERIOD_M30, PERIOD_H1, PERIOD_H4 };
+string          tfName[TFS]  = { "M1", "M5", "M15", "M30", "H1", "H4" };
+ENUM_TIMEFRAMES klTf[KLN]    = { PERIOD_M15, PERIOD_M30, PERIOD_H1, PERIOD_H4, PERIOD_D1, PERIOD_W1, PERIOD_MN1 };
+string          klName[KLN]  = { "M15", "M30", "H1", "H4", "D1", "W1", "MN1" };
+string          klLineName[4]= { "tenkan", "kijun", "SSA", "SSB" };
 
 CTrade trade;
 
-//==============================================================
-// Initialization and Deinitialization
-//==============================================================
+// Telegram resolved state + outage backoff (C4)
+string   tgToken         = "";
+string   tgChat          = "";
+int      tgConsecFails   = 0;
+datetime tgBackoffUntil  = 0;
+
+// Symbols and deduplicated indicator handles (M1)
+// klIch[0..3] reuse ich[2..5], klIch[4] reuses ichD1, klAtr[0..3] reuse atr[1..4].
+// Only extra handles are stored in klIchExtra (W1, MN1) and klAtrExtra (D1, W1, MN1).
+string   syms[MAX_SYMS];
+int      symsCount = 0;
+int      ich[MAX_SYMS][TFS];
+int      ichD1[MAX_SYMS];
+int      atr[MAX_SYMS][LEVELS];
+int      klIchW1[MAX_SYMS];
+int      klIchMN1[MAX_SYMS];
+int      klAtrD1[MAX_SYMS];
+int      klAtrW1[MAX_SYMS];
+int      klAtrMN1[MAX_SYMS];
+
+// Per-symbol M1 bar gating (H4: no global lastMinuteKey)
+datetime lastM1bar[MAX_SYMS];
+datetime lastHeartbeatTime = 0;
+
+// Per-tier trend position state
+int      state[MAX_SYMS][LEVELS];        // 0 = flat, 1 = long, -1 = short
+double   entryPrice[MAX_SYMS][LEVELS];
+double   peakHigh[MAX_SYMS][LEVELS];
+double   peakLow[MAX_SYMS][LEVELS];
+bool     peakRebuilt[MAX_SYMS][LEVELS];  // H5: retries R4 rebuild if CopyRates failed in OnInit
+datetime peakFrom[MAX_SYMS][LEVELS];     // H5: next M1 bar time to fold into peak
+bool     beMoved[MAX_SYMS][LEVELS];
+bool     exitNotified[MAX_SYMS][LEVELS]; // C4: quiet retries for exit/supersede
+
+// R2 unknown-position guard (H5: pruned when closed, alerts via push + Telegram)
+bool     symBlockedUnknown[MAX_SYMS];
+ulong    unknownLoggedTickets[64];
+int      unknownLoggedCount = 0;
+
+// §75 key-level state (persisted when InpPersistKLState = true)
+double   klFloor[MAX_SYMS][LEVELS];
+double   tpLine[MAX_SYMS][LEVELS];
+int      tpLi[MAX_SYMS][LEVELS];
+long     posId[MAX_SYMS][LEVELS];
+datetime pendBar[MAX_SYMS][LEVELS];
+int      pendLi[MAX_SYMS][LEVELS];
+double   pendLine[MAX_SYMS][LEVELS];
+datetime holdUntil[MAX_SYMS];
+int      lockDir[MAX_SYMS];
+int      lockTier[MAX_SYMS];
+double   lockLine[MAX_SYMS];
+int      lockLi[MAX_SYMS];
+datetime lockBar[MAX_SYMS];
+int      revState[MAX_SYMS][LEVELS];
+int      tchN[MAX_SYMS][KLN][4];
+double   tchV[MAX_SYMS][KLN][4];
+bool     tchIn[MAX_SYMS][KLN][4];
+bool     revUsed[MAX_SYMS][KLN][4];
+double   revUsedV[MAX_SYMS][KLN][4];
+int      revFiredI[MAX_SYMS][LEVELS];
+int      revFiredQ[MAX_SYMS][LEVELS];
+datetime tchBar[MAX_SYMS][KLN][4];
+bool     tchBarHit[MAX_SYMS][KLN][4];
+// M2: incremental forming-candle high/low for REVT_TF_BAR (avoids 30k-bar MN1 copy)
+datetime klFormBar[MAX_SYMS][KLN];
+double   klFormHi[MAX_SYMS][KLN];
+double   klFormLo[MAX_SYMS][KLN];
+
+// M2: per-bar indicator caches (refreshed once per symbol per closed M1 bar)
+int      barAlign[TFS];                  // cached CheckAlign(s, t), -2 = not yet computed
+int      barD1Align;                     // cached DailyAlign(s), -2 = not yet computed
+double   barKLLine[KLN][4];              // cached KLLine(s, i, q), 0.0 = invalid
+bool     barKLValid[KLN][4];
+
+// Account guards & milestone ratchet/floor/withdrawals (C2, §87)
+#define MAX_MILESTONES 16
+double   dayStartEq       = 0.0;
+int      dayKey           = -1;
+double   weekStartEq      = 0.0;
+int      weekKey          = -1;
+double   equityHWM        = 0.0;
+bool     profitFloorLocked= false;
+int      tierAnnounced    = 0;           // 0 = tier 1, 2 = tier 2 reached, 3 = tier 3 reached
+double   milestones[MAX_MILESTONES];
+int      milestonesCount  = 0;
+double   lastMilestoneHit = 0.0;         // highest USD withdrawal milestone already alerted
+datetime lastBalDealTime  = 0;           // tracks DEAL_TYPE_BALANCE withdrawals so they don't false-trip floor
+string   guardPushed      = "";
+
+// Deduplicated journal logging (prevents per-minute log spam on skips/disconnects)
+datetime lastEnvLogBar[MAX_SYMS];
+string   lastEnvLogMsg[MAX_SYMS];
+datetime lastSkipLogBar[MAX_SYMS][LEVELS];
+string   lastSkipLogMsg[MAX_SYMS][LEVELS];
+datetime htfLogBar[MAX_SYMS][LEVELS][2]; // §86: H4 bar of last HTF filter block logged, per tier and side
+
+//==================================================================
+// 3. UTILITIES, VALIDATION & TIME
+//==================================================================
+
+// H1: reject zero, negative, EMPTY_VALUE (DBL_MAX), and NaN/Inf
+bool ValidPx(const double v)
+{
+   return v > 0.0 && v != EMPTY_VALUE && MathIsValidNumber(v);
+}
+
+bool OrderFilledOK(const uint rc)
+{
+   return rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_DONE_PARTIAL;
+}
+
+int SymDigits(const string sym)
+{
+   int d = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   return (d >= 0 && d <= 8) ? d : 2;
+}
+
+int VolumeDigits(const double step)
+{
+   if(step <= 0.0) return 2;
+   double v = step;
+   for(int d = 0; d <= 8; d++)
+   {
+      if(MathAbs(v - MathRound(v)) < 1e-6) return d;
+      v *= 10.0;
+   }
+   return 2;
+}
+
+// M6: floor to step and normalize decimal precision (avoids 10014 INVALID_VOLUME)
+double FloorToStep(const double lots, const double step)
+{
+   if(step <= 0.0) return lots;
+   double floored = MathFloor(lots / step + 1e-9) * step;
+   return NormalizeDouble(floored, VolumeDigits(step));
+}
+
+bool InTester()
+{
+   return MQLInfoInteger(MQL_TESTER) != 0 || MQLInfoInteger(MQL_OPTIMIZATION) != 0;
+}
+
+string GVPrefix()
+{
+   return "H" + IntegerToString(MAGIC) + "_";
+}
+
+// Unix time of the n-th Sunday (n >= 1) of a month, at 00:00.
+datetime NthSunday(const int year, const int mon, const int n)
+{
+   MqlDateTime d;
+   ZeroMemory(d);
+   d.year = year; d.mon = mon; d.day = 1;
+   datetime first = StructToTime(d);
+   TimeToStruct(first, d);
+   int day = 1 + (7 - d.day_of_week) % 7 + 7 * (n - 1);
+   return first + (datetime)((day - 1) * 86400);
+}
+
+// US Eastern (New York) time from GMT: EST = GMT-5, EDT = GMT-4.
+datetime NewYorkTime()
+{
+   datetime gmt = TimeGMT();
+   MqlDateTime g;
+   TimeToStruct(gmt, g);
+   datetime dstOn  = NthSunday(g.year, 3, 2)  + 7 * 3600;
+   datetime dstOff = NthSunday(g.year, 11, 1) + 6 * 3600;
+   bool dst = gmt >= dstOn && gmt < dstOff;
+   return gmt - (dst ? 4 : 5) * 3600;
+}
+
+string PCTime()
+{
+   MqlDateTime dt;
+   TimeToStruct(NewYorkTime(), dt);
+   int h = dt.hour;
+   string ampm = (h >= 12) ? "PM" : "AM";
+   if(h == 0) h = 12;
+   else if(h > 12) h -= 12;
+   return IntegerToString(h) + ":" + StringFormat("%02d", dt.min) + " " + ampm;
+}
+
+string FormatISO(const datetime t)
+{
+   MqlDateTime dt;
+   TimeToStruct(t, dt);
+   return StringFormat("%04d-%02d-%02dT%02d:%02d:%02d", dt.year, dt.mon, dt.day, dt.hour, dt.min, dt.sec);
+}
+
+string LevelComment(int lvl, int dir)
+{
+   return (dir == 1 ? "Exp Buy " : "Exp Sell ") + tfName[lvl + 1];
+}
+
+string RevComment(int lvl, int dir)
+{
+   return (dir == 1 ? "Exp RevBuy " : "Exp RevSell ") + tfName[lvl + 1];
+}
+
+int LevelFromComment(const string comm)
+{
+   for(int l = 0; l < LEVELS; l++)
+      if(comm == LevelComment(l, 1) || comm == LevelComment(l, -1)) return l;
+   return -1;
+}
+
+int RevFromComment(const string comm)
+{
+   for(int l = 0; l < LEVELS; l++)
+      if(comm == RevComment(l, 1) || comm == RevComment(l, -1)) return l;
+   return -1;
+}
+
+void LogSkipOnce(int s, int lvl, string reason)
+{
+   datetime barT = iTime(syms[s], tfs[lvl + 1], 0);
+   if(barT == lastSkipLogBar[s][lvl] && reason == lastSkipLogMsg[s][lvl]) return;
+   lastSkipLogBar[s][lvl] = barT;
+   lastSkipLogMsg[s][lvl] = reason;
+   Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " entry skipped: " + reason);
+}
+
+void LogEnvOnce(int s, string reason)
+{
+   datetime barT = iTime(syms[s], PERIOD_M15, 0);
+   if(barT == lastEnvLogBar[s] && reason == lastEnvLogMsg[s]) return;
+   lastEnvLogBar[s] = barT;
+   lastEnvLogMsg[s] = reason;
+   Print(PCTime() + " | " + syms[s] + " trading paused: " + reason);
+}
+
+//==================================================================
+// 4. TELEGRAM & HEARTBEAT (C4, H6, M7)
+//==================================================================
+
+string UrlEncode(const string text)
+{
+   uchar b[];
+   int n = StringToCharArray(text, b, 0, WHOLE_ARRAY, CP_UTF8) - 1;
+   string out = "";
+   for(int i = 0; i < n; i++)
+   {
+      uchar c = b[i];
+      if((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+         c == '-' || c == '_' || c == '.' || c == '~')
+         out += CharToString(c);
+      else
+         out += StringFormat("%%%02X", (int)c);
+   }
+   return out;
+}
+
+// M7: strip UTF-8 BOM (EF BB BF) if present on first line of telegram.txt
+string StripLeadingBOM(string s)
+{
+   if(StringLen(s) >= 3 &&
+      StringGetCharacter(s, 0) == 0xEF &&
+      StringGetCharacter(s, 1) == 0xBB &&
+      StringGetCharacter(s, 2) == 0xBF)
+      return StringSubstr(s, 3);
+   if(StringLen(s) >= 1 && StringGetCharacter(s, 0) == 0xFEFF)
+      return StringSubstr(s, 1);
+   return s;
+}
+
+void LoadTelegramConfig()
+{
+   tgToken = InpTelegramToken;
+   tgChat  = InpTelegramChatId;
+   StringTrimLeft(tgToken); StringTrimRight(tgToken);
+   StringTrimLeft(tgChat);  StringTrimRight(tgChat);
+   tgConsecFails  = 0;
+   tgBackoffUntil = 0;
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   string srcToken = (tgToken != "") ? "input" : "";
+   string srcChat  = (tgChat  != "") ? "input" : "";
+
+   if(tgToken == "" || tgChat == "")
+   {
+      ResetLastError();
+      int h = FileOpen(TG_FILE, FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+      if(h != INVALID_HANDLE)
+      {
+         bool firstLine = true;
+         while(!FileIsEnding(h))
+         {
+            string line = FileReadString(h);
+            if(firstLine) { line = StripLeadingBOM(line); firstLine = false; }
+            StringTrimLeft(line); StringTrimRight(line);
+            if(line == "" || StringGetCharacter(line, 0) == '#') continue;
+            int eq = StringFind(line, "=");
+            if(eq <= 0) continue;
+            string key = StringSubstr(line, 0, eq);
+            string val = StringSubstr(line, eq + 1);
+            StringTrimLeft(key); StringTrimRight(key); StringToLower(key);
+            StringTrimLeft(val); StringTrimRight(val);
+            if(val == "") continue;
+            if(key == "token" && tgToken == "")                       { tgToken = val; srcToken = TG_FILE; }
+            if((key == "chat_id" || key == "chatid") && tgChat == "") { tgChat  = val; srcChat  = TG_FILE; }
+         }
+         FileClose(h);
+      }
+      else
+         Print("Telegram config file ", TG_FILE, " not opened (error ", GetLastError(), ")");
+   }
+
+   if(tgToken != "" && tgChat != "")
+      Print("Telegram: ON (token from ", srcToken, ", chat id from ", srcChat, ")");
+   else
+      Print("Telegram: OFF - ", (tgToken == "" ? "no token" : "token set"), ", ",
+            (tgChat == "" ? "no chat id" : "chat id set"),
+            ". Set InpTelegramToken/InpTelegramChatId or MQL5/Files/", TG_FILE,
+            " (token=... and chat_id=... lines)");
+}
+
+// C4: bounded timeout + failure backoff circuit breaker; never called BEFORE broker orders.
+void Telegram(const string msg)
+{
+   if(tgToken == "" || tgChat == "") return;
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   datetime now = TimeGMT();
+   if(InpTelegramBackoffMin > 0 && now < tgBackoffUntil) return;
+
+   int timeout = (InpTelegramTimeoutMs > 0) ? InpTelegramTimeoutMs : 2000;
+   string url  = "https://api.telegram.org/bot" + tgToken + "/sendMessage";
+   string body = "chat_id=" + UrlEncode(tgChat) + "&text=" + UrlEncode(msg);
+   char data[];
+   char result[];
+   StringToCharArray(body, data, 0, StringLen(body));
+   string headers = "Content-Type: application/x-www-form-urlencoded\r\n";
+   string resHeaders;
+   ResetLastError();
+   int code = WebRequest("POST", url, headers, timeout, data, result, resHeaders);
+   if(code == 200)
+   {
+      tgConsecFails = 0;
+      return;
+   }
+   tgConsecFails++;
+   Print("Telegram send failed (#", tgConsecFails, "): HTTP ", code, ", error ", GetLastError(),
+         (code == -1 ? " (allow https://api.telegram.org under Tools > Options > Expert Advisors)" : ""),
+         " ", CharArrayToString(result));
+   if(InpTelegramBackoffMin > 0 && tgConsecFails >= 3)
+   {
+      tgBackoffUntil = now + InpTelegramBackoffMin * 60;
+      Print("Telegram paused for ", InpTelegramBackoffMin, " min after ", tgConsecFails, " consecutive failures");
+   }
+}
+
+void NotifyAll(const string msg)
+{
+   Print(msg);
+   SendNotification(msg);
+   Telegram(msg);
+}
+
+// H6: write a compact liveness file for external VPS health checks (mt5-check.sh)
+void WriteHeartbeat(bool force)
+{
+   if(InpHeartbeatMin <= 0) return;
+   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
+   datetime now = TimeGMT();
+   if(!force && lastHeartbeatTime != 0 && now - lastHeartbeatTime < InpHeartbeatMin * 60) return;
+   lastHeartbeatTime = now;
+
+   int openCnt = 0;
+   bool anyUnknown = false;
+   for(int s = 0; s < symsCount; s++)
+   {
+      if(symBlockedUnknown[s]) anyUnknown = true;
+      for(int l = 0; l < LEVELS; l++)
+      {
+         if(state[s][l] != 0) openCnt++;
+         if(revState[s][l] != 0) openCnt++;
+      }
+   }
+
+   string fname = "heartbeat_" + IntegerToString(MAGIC) + ".txt";
+   int h = FileOpen(fname, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE) return;
+   string body = "utc=" + FormatISO(now) + "\n" +
+                 "ny=" + PCTime() + "\n" +
+                 "epoch=" + IntegerToString((long)now) + "\n" +
+                 "magic=" + IntegerToString(MAGIC) + "\n" +
+                 "connected=" + IntegerToString((int)TerminalInfoInteger(TERMINAL_CONNECTED)) + "\n" +
+                 "trade_allowed=" + IntegerToString((int)(MQLInfoInteger(MQL_TRADE_ALLOWED) &&
+                                                          TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
+                                                          AccountInfoInteger(ACCOUNT_TRADE_ALLOWED))) + "\n" +
+                 "equity=" + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2) + "\n" +
+                 "open_positions=" + IntegerToString(openCnt) + "\n" +
+                 "unknown_blocked=" + IntegerToString(anyUnknown ? 1 : 0) + "\n";
+   FileWriteString(h, body);
+   FileClose(h);
+}
+
+//==================================================================
+// 5. INDICATOR HANDLE ACCESSORS & INITIALIZATION (M1)
+//==================================================================
+
+int KLIchHandle(int s, int i)
+{
+   switch(i)
+   {
+      case 0: return ich[s][2];       // M15
+      case 1: return ich[s][3];       // M30
+      case 2: return ich[s][4];       // H1
+      case 3: return ich[s][5];       // H4
+      case 4: return ichD1[s];        // D1
+      case 5: return klIchW1[s];      // W1
+      case 6: return klIchMN1[s];     // MN1
+   }
+   return INVALID_HANDLE;
+}
+
+int KLAtrHandle(int s, int i)
+{
+   switch(i)
+   {
+      case 0: return atr[s][1];       // M15
+      case 1: return atr[s][2];       // M30
+      case 2: return atr[s][3];       // H1
+      case 3: return atr[s][4];       // H4
+      case 4: return klAtrD1[s];      // D1
+      case 5: return klAtrW1[s];      // W1
+      case 6: return klAtrMN1[s];     // MN1
+   }
+   return INVALID_HANDLE;
+}
 
 int ParseSymbols(string list)
 {
@@ -429,135 +730,179 @@ int ParseSymbols(string list)
    return cnt;
 }
 
-int OnInit()
-{
-   symsCount = ParseSymbols(Symbols);
-   if(symsCount <= 0) return(INIT_FAILED);
+//==================================================================
+// 6. PERSISTENCE FOR §75 KEY-LEVEL STATE (H2, M3)
+//==================================================================
 
-   for(int s = 0; s < symsCount; s++)
+string KLGVName(int s, int i, int q, string f)
+{
+   return "KL" + IntegerToString(MAGIC) + "_" + syms[s] + "_" + klName[i] + "_" + klLineName[q] + "_" + f;
+}
+
+string KLTierGV(int s, int l, string f)
+{
+   return GVPrefix() + syms[s] + "_L" + IntegerToString(l) + "_" + f;
+}
+
+string KLSymGV(int s, string f)
+{
+   return GVPrefix() + syms[s] + "_" + f;
+}
+
+void KLSaveLine(int s, int i, int q)
+{
+   if(InTester()) return;
+   GlobalVariableSet(KLGVName(s, i, q, "N"),  (double)tchN[s][i][q]);
+   GlobalVariableSet(KLGVName(s, i, q, "V"),  tchV[s][i][q]);
+   GlobalVariableSet(KLGVName(s, i, q, "U"),  revUsed[s][i][q] ? 1.0 : 0.0);
+   GlobalVariableSet(KLGVName(s, i, q, "UV"), revUsedV[s][i][q]);
+   GlobalVariableSet(KLGVName(s, i, q, "IN"), tchIn[s][i][q] ? 1.0 : 0.0);   // M3: survive restart mid-touch
+}
+
+void KLLoadLine(int s, int i, int q)
+{
+   if(InTester()) return;
+   if(!GlobalVariableCheck(KLGVName(s, i, q, "N"))) return;
+   tchN[s][i][q]     = (int)GlobalVariableGet(KLGVName(s, i, q, "N"));
+   tchV[s][i][q]     = GlobalVariableGet(KLGVName(s, i, q, "V"));
+   revUsed[s][i][q]  = GlobalVariableGet(KLGVName(s, i, q, "U")) > 0.5;
+   revUsedV[s][i][q] = GlobalVariableGet(KLGVName(s, i, q, "UV"));
+   tchIn[s][i][q]    = GlobalVariableCheck(KLGVName(s, i, q, "IN")) &&
+                       (GlobalVariableGet(KLGVName(s, i, q, "IN")) > 0.5);
+}
+
+void SaveTierKLState(int s, int l)
+{
+   if(!InpPersistKLState || InTester()) return;
+   GlobalVariableSet(KLTierGV(s, l, "PID"),  (double)posId[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "FLR"),  klFloor[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "TPL"),  tpLine[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "TPI"),  (double)tpLi[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "PB"),   (double)pendBar[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "PLI"),  (double)pendLi[s][l]);
+   GlobalVariableSet(KLTierGV(s, l, "PLN"),  pendLine[s][l]);
+}
+
+void LoadTierKLState(int s, int l, long currentPid)
+{
+   if(!InpPersistKLState || InTester()) return;
+   if(!GlobalVariableCheck(KLTierGV(s, l, "PID"))) return;
+   long savedPid = (long)MathRound(GlobalVariableGet(KLTierGV(s, l, "PID")));
+   if(savedPid != currentPid || currentPid == 0) return;
+   klFloor[s][l]  = GlobalVariableGet(KLTierGV(s, l, "FLR"));
+   tpLine[s][l]   = GlobalVariableGet(KLTierGV(s, l, "TPL"));
+   tpLi[s][l]     = (int)MathRound(GlobalVariableGet(KLTierGV(s, l, "TPI")));
+   pendBar[s][l]  = (datetime)MathRound(GlobalVariableGet(KLTierGV(s, l, "PB")));
+   pendLi[s][l]   = (int)MathRound(GlobalVariableGet(KLTierGV(s, l, "PLI")));
+   pendLine[s][l] = GlobalVariableGet(KLTierGV(s, l, "PLN"));
+}
+
+void ClearTierKLStateGV(int s, int l)
+{
+   if(!InpPersistKLState || InTester()) return;
+   GlobalVariableDel(KLTierGV(s, l, "PID"));
+   GlobalVariableDel(KLTierGV(s, l, "FLR"));
+   GlobalVariableDel(KLTierGV(s, l, "TPL"));
+   GlobalVariableDel(KLTierGV(s, l, "TPI"));
+   GlobalVariableDel(KLTierGV(s, l, "PB"));
+   GlobalVariableDel(KLTierGV(s, l, "PLI"));
+   GlobalVariableDel(KLTierGV(s, l, "PLN"));
+}
+
+void SaveSymKLState(int s)
+{
+   if(!InpPersistKLState || InTester()) return;
+   GlobalVariableSet(KLSymGV(s, "HLD"),  (double)holdUntil[s]);
+   GlobalVariableSet(KLSymGV(s, "LDIR"), (double)lockDir[s]);
+   GlobalVariableSet(KLSymGV(s, "LTR"),  (double)lockTier[s]);
+   GlobalVariableSet(KLSymGV(s, "LLN"),  lockLine[s]);
+   GlobalVariableSet(KLSymGV(s, "LLI"),  (double)lockLi[s]);
+   GlobalVariableSet(KLSymGV(s, "LBR"),  (double)lockBar[s]);
+}
+
+void LoadSymKLState(int s)
+{
+   if(!InpPersistKLState || InTester()) return;
+   if(GlobalVariableCheck(KLSymGV(s, "HLD")))
+      holdUntil[s] = (datetime)MathRound(GlobalVariableGet(KLSymGV(s, "HLD")));
+   if(GlobalVariableCheck(KLSymGV(s, "LDIR")))
    {
-      lastM1bar[s] = 0;
-      symBlockedUnknown[s] = false;
-      for(int l = 0; l < LEVELS; l++)
-      {
-         state[s][l] = 0;
-         entryPrice[s][l] = 0.0;
-         peakHigh[s][l]   = 0.0;
-         peakLow[s][l]    = 0.0;
-         beMoved[s][l]    = false;
-      }
-
-      for(int t = 0; t < TFS; t++)
-      {
-         ich[s][t] = iIchimoku(syms[s], tfs[t], Tenkan, Kijun, SenkouB);
-         if(ich[s][t] == INVALID_HANDLE) return(INIT_FAILED);
-      }
-
-      ichD1[s] = iIchimoku(syms[s], PERIOD_D1, Tenkan, Kijun, SenkouB);
-      if(ichD1[s] == INVALID_HANDLE) return(INIT_FAILED);
-
-      for(int l = 0; l < LEVELS; l++)
-      {
-         atr[s][l] = iATR(syms[s], tfs[l + 1], InpATRPeriod);
-         if(atr[s][l] == INVALID_HANDLE) return(INIT_FAILED);
-      }
-
-      // §75 key-level handles and memory
-      holdUntil[s] = 0; lockDir[s] = 0; lockTier[s] = 0; lockLine[s] = 0.0; lockLi[s] = 0; lockBar[s] = 0;
-      for(int l = 0; l < LEVELS; l++) ResetKLMemory(s, l);
-      for(int i = 0; i < KLN; i++)
-         for(int q = 0; q < 4; q++)
-         {
-            tchN[s][i][q] = 0; tchV[s][i][q] = 0.0; tchIn[s][i][q] = false;
-            tchBar[s][i][q] = 0; tchBarHit[s][i][q] = false;
-            revUsed[s][i][q] = false; revUsedV[s][i][q] = 0.0;
-            KLLoadLine(s, i, q);                     // survive a restart
-         }
-      for(int l = 0; l < LEVELS; l++) { revFiredI[s][l] = -1; revFiredQ[s][l] = -1; }
-      for(int i = 0; i < KLN; i++)
-      {
-         klIch[s][i] = iIchimoku(syms[s], klTf[i], Tenkan, Kijun, SenkouB);
-         klAtr[s][i] = iATR(syms[s], klTf[i], InpATRPeriod);
-         if(klIch[s][i] == INVALID_HANDLE || klAtr[s][i] == INVALID_HANDLE) return(INIT_FAILED);
-      }
-   }
-
-   trade.SetDeviationInPoints(Slippage);
-   trade.SetExpertMagicNumber(MAGIC);
-   SyncStateFromPositions();
-   LoadTelegramConfig();
-   Telegram(PCTime() + " | Ichimoku VPS EA started on " + Symbols + " (magic " + IntegerToString(MAGIC) + ")");
-   return(INIT_SUCCEEDED);
-}
-
-void OnDeinit(const int reason)
-{
-   for(int s = 0; s < symsCount; s++)
-   {
-      for(int t = 0; t < TFS; t++)
-         if(ich[s][t] != INVALID_HANDLE) IndicatorRelease(ich[s][t]);
-      if(ichD1[s] != INVALID_HANDLE) IndicatorRelease(ichD1[s]);
-      for(int l = 0; l < LEVELS; l++)
-         if(atr[s][l] != INVALID_HANDLE) IndicatorRelease(atr[s][l]);
-      for(int i = 0; i < KLN; i++)
-      {
-         if(klIch[s][i] != INVALID_HANDLE) IndicatorRelease(klIch[s][i]);
-         if(klAtr[s][i] != INVALID_HANDLE) IndicatorRelease(klAtr[s][i]);
-      }
+      lockDir[s]  = (int)MathRound(GlobalVariableGet(KLSymGV(s, "LDIR")));
+      lockTier[s] = (int)MathRound(GlobalVariableGet(KLSymGV(s, "LTR")));
+      lockLine[s] = GlobalVariableGet(KLSymGV(s, "LLN"));
+      lockLi[s]   = (int)MathRound(GlobalVariableGet(KLSymGV(s, "LLI")));
+      lockBar[s]  = (datetime)MathRound(GlobalVariableGet(KLSymGV(s, "LBR")));
    }
 }
 
-//==============================================================
-// Position State Sync (recover after restart)
-//==============================================================
-
-string LevelComment(int lvl, int dir)
-{
-   return (dir == 1 ? "Exp Buy " : "Exp Sell ") + tfName[lvl + 1];
-}
-
-// §75 reversal trades carry their own comment so the sync and the R2 guard know them.
-string RevComment(int lvl, int dir)
-{
-   return (dir == 1 ? "Exp RevBuy " : "Exp RevSell ") + tfName[lvl + 1];
-}
-
-void ResetKLMemory(int s, int l)
+void ResetKLMemory(int s, int l, bool clearGV)
 {
    klFloor[s][l] = 0.0; tpLine[s][l] = 0.0; tpLi[s][l] = -1; posId[s][l] = 0;
-   pendBar[s][l] = 0; pendLi[s][l] = 0; pendLine[s][l] = 0.0;
+   pendBar[s][l] = 0;   pendLi[s][l] = 0;   pendLine[s][l] = 0.0;
+   if(clearGV) ClearTierKLStateGV(s, l);
 }
 
-// R2: log an unparseable magic position once per ticket — without the
-// ticket memory this would repeat every minute while the position lives.
-// After 64 distinct tickets the log goes quiet but the block stays on.
+//==================================================================
+// 7. POSITION STATE SYNC & PEAK REBUILD (R2, R4, H5)
+//==================================================================
+
+// H5: prune closed tickets from unknownLoggedTickets[] so the 64-slot table never saturates
+void PruneUnknownLoggedTickets()
+{
+   int keep = 0;
+   for(int i = 0; i < unknownLoggedCount; i++)
+   {
+      if(PositionSelectByTicket(unknownLoggedTickets[i]))
+         unknownLoggedTickets[keep++] = unknownLoggedTickets[i];
+   }
+   unknownLoggedCount = keep;
+}
+
+// H5: alert via Print + SendNotification + Telegram (parent only called Print)
 void LogUnknownOnce(ulong ticket, string sym, string comm)
 {
    for(int i = 0; i < unknownLoggedCount; i++)
       if(unknownLoggedTickets[i] == ticket) return;
    if(unknownLoggedCount < 64) unknownLoggedTickets[unknownLoggedCount++] = ticket;
-   Print(PCTime() + " | !! " + sym + " position #" + IntegerToString((long)ticket) +
-         " carries this EA's magic but its comment \"" + comm +
-         "\" names no level — BE/trail/cloud exits CANNOT manage it." +
-         " New entries on " + sym + " are blocked until it is closed.");
+   string msg = PCTime() + " | !! " + sym + " position #" + IntegerToString((long)ticket) +
+                " carries magic " + IntegerToString(MAGIC) + " but comment \"" + comm +
+                "\" names no level — unmanaged; new entries on " + sym + " BLOCKED until closed.";
+   NotifyAll(msg);
 }
 
-// Rebuild per-level state from the positions on the account so a restart
-// mid-trade resumes the correct levels. The position comment carries the
-// level (e.g. "Exp Buy M15"). Entry/peak/BE memory is rebuilt for a
-// restart mid-trade — the chandelier references from the level-TF history
-// since the position opened (R4) — and cleared when the level is flat.
+// H5: fold M1 bars from peakFrom[s][l] through the latest closed M1 bar into peakHigh/peakLow
+bool FoldM1PeaksSinceEntry(int s, int l, datetime openTime)
+{
+   datetime startT = (peakFrom[s][l] > 0) ? peakFrom[s][l] : (openTime - (openTime % 60));
+   datetime nowT   = TimeCurrent();
+   if(startT > nowT) return true;
+
+   MqlRates m1[];
+   int nb = CopyRates(syms[s], PERIOD_M1, startT, nowT, m1);
+   if(nb <= 0) return false;
+
+   for(int b = 0; b < nb; b++)
+   {
+      if(m1[b].high > peakHigh[s][l]) peakHigh[s][l] = m1[b].high;
+      if(m1[b].low  < peakLow[s][l])  peakLow[s][l]  = m1[b].low;
+   }
+   // Next scan starts at the last copied bar (re-scans forming bar safely without gaps)
+   peakFrom[s][l] = m1[nb - 1].time;
+   return true;
+}
+
+// Rebuild per-level state from live positions. Retries R4 peak rebuild if history wasn't ready in OnInit.
 void SyncStateFromPositions()
 {
    bool hasPos[MAX_SYMS][LEVELS];
    for(int s = 0; s < symsCount; s++)
    {
-      symBlockedUnknown[s] = false;              // R2: re-evaluated every sync
+      symBlockedUnknown[s] = false;
       for(int l = 0; l < LEVELS; l++)
       {
-         state[s][l] = 0;
-         hasPos[s][l] = false;
-         revState[s][l] = 0;                      // §75
+         state[s][l]    = 0;
+         hasPos[s][l]   = false;
+         revState[s][l] = 0;
       }
    }
 
@@ -570,7 +915,6 @@ void SyncStateFromPositions()
       int    magic = (int)PositionGetInteger(POSITION_MAGIC);
       int    type  = (int)PositionGetInteger(POSITION_TYPE);
       string comm  = PositionGetString(POSITION_COMMENT);
-
       if(magic != MAGIC) continue;
 
       int dir = (type == POSITION_TYPE_BUY) ? 1 : -1;
@@ -579,110 +923,115 @@ void SyncStateFromPositions()
       {
          if(syms[s] != sym) continue;
 
-         // R2: resolve the level from the comment; an unmatched comment on
-         // a magic position means the identity is lost (broker rewrite,
-         // partial fill suffix, manual tampering) — block the symbol.
-         int lvlMatch = -1;
-         for(int l = 0; l < LEVELS; l++)
-            if(comm == LevelComment(l, 1) || comm == LevelComment(l, -1))
-            {
-               lvlMatch = l;
-               break;
-            }
-
+         int lvlMatch = LevelFromComment(comm);
          if(lvlMatch < 0)
          {
-            // §75: a reversal trade is known, not an orphan
-            int revMatch = -1;
-            for(int l = 0; l < LEVELS; l++)
-               if(comm == RevComment(l, 1) || comm == RevComment(l, -1)) { revMatch = l; break; }
+            int revMatch = RevFromComment(comm);
             if(revMatch >= 0)
             {
                revState[s][revMatch] = dir;
-               continue;
+               break;
             }
             symBlockedUnknown[s] = true;
             LogUnknownOnce(ticket, sym, comm);
-            continue;
+            break;
          }
 
-         state[s][lvlMatch] = dir;
+         state[s][lvlMatch]  = dir;
          hasPos[s][lvlMatch] = true;
-         posId[s][lvlMatch] = PositionGetInteger(POSITION_IDENTIFIER);   // §75
+         long pid            = PositionGetInteger(POSITION_IDENTIFIER);
+         posId[s][lvlMatch]  = pid;
+         datetime openTime   = (datetime)PositionGetInteger(POSITION_TIME);
 
-         // EA (re)started mid-trade — rebuild the protection references.
-         // R4: peaks come from the level-TF bars since the position actually
-         // opened, so the chandelier resumes where it left off instead of
-         // restarting from the open price.
          if(entryPrice[s][lvlMatch] == 0.0)
          {
             entryPrice[s][lvlMatch] = PositionGetDouble(POSITION_PRICE_OPEN);
-            double hi = entryPrice[s][lvlMatch];
-            double lo = entryPrice[s][lvlMatch];
-            MqlRates hist[];
-            int nb = CopyRates(sym, tfs[lvlMatch + 1],
-                               (datetime)PositionGetInteger(POSITION_TIME),
-                               TimeCurrent(), hist);
-            for(int b = 0; b < nb; b++)
-            {
-               if(hist[b].high > hi) hi = hist[b].high;
-               if(hist[b].low  < lo) lo = hist[b].low;
-            }
-            peakHigh[s][lvlMatch] = hi;
-            peakLow[s][lvlMatch]  = lo;
+            peakHigh[s][lvlMatch]   = entryPrice[s][lvlMatch];
+            peakLow[s][lvlMatch]    = entryPrice[s][lvlMatch];
+            peakRebuilt[s][lvlMatch]= false;
+            peakFrom[s][lvlMatch]   = openTime - (openTime % 60);
+            LoadTierKLState(s, lvlMatch, pid);
          }
-         // §75: rebuild the profit floor after a restart (ATR now, not at entry)
+
+         // H5: retry R4 peak rebuild on subsequent ticks if cold-start CopyRates failed in OnInit
+         if(!peakRebuilt[s][lvlMatch])
+         {
+            if(InpPeakSinceEntry)
+            {
+               if(FoldM1PeaksSinceEntry(s, lvlMatch, openTime))
+                  peakRebuilt[s][lvlMatch] = true;
+            }
+            else
+            {
+               MqlRates hist[];
+               int nb = CopyRates(sym, tfs[lvlMatch + 1], openTime, TimeCurrent(), hist);
+               if(nb > 0)
+               {
+                  for(int b = 0; b < nb; b++)
+                  {
+                     if(hist[b].high > peakHigh[s][lvlMatch]) peakHigh[s][lvlMatch] = hist[b].high;
+                     if(hist[b].low  < peakLow[s][lvlMatch])  peakLow[s][lvlMatch]  = hist[b].low;
+                  }
+                  peakRebuilt[s][lvlMatch] = true;
+               }
+            }
+         }
+
+         // §75 fallback if klFloor was not restored from GV
          if(klFloor[s][lvlMatch] == 0.0)
          {
             double fa[1];
-            if(CopyBuffer(atr[s][lvlMatch], 0, 1, 1, fa) > 0 && fa[0] > 0)
+            if(CopyBuffer(atr[s][lvlMatch], 0, 1, 1, fa) > 0 && ValidPx(fa[0]))
+            {
                klFloor[s][lvlMatch] = entryPrice[s][lvlMatch] + dir * InpKLFloorATR * fa[0];
+               SaveTierKLState(s, lvlMatch);
+            }
          }
          break;
       }
    }
 
-   // Levels with no open position get their protection memory cleared
    for(int s = 0; s < symsCount; s++)
    {
       for(int l = 0; l < LEVELS; l++)
       {
          if(!hasPos[s][l])
          {
-            entryPrice[s][l] = 0.0;
-            peakHigh[s][l]   = 0.0;
-            peakLow[s][l]    = 0.0;
-            beMoved[s][l]    = false;
-            ResetKLMemory(s, l);                 // §75
+            bool hadMemory = (entryPrice[s][l] != 0.0 || posId[s][l] != 0);
+            entryPrice[s][l]   = 0.0;
+            peakHigh[s][l]     = 0.0;
+            peakLow[s][l]      = 0.0;
+            peakRebuilt[s][l]  = false;
+            peakFrom[s][l]     = 0;
+            beMoved[s][l]      = false;
+            exitNotified[s][l] = false;
+            ResetKLMemory(s, l, hadMemory);
          }
       }
    }
+   PruneUnknownLoggedTickets();
 }
 
-//==============================================================
-// Alignment Check: price and chikou both above/below tenkan,
-// kijun, and cloud on one timeframe. Returns 1 (bullish),
-// -1 (bearish), 0 (none) — identical to the H4 VPS build.
-//==============================================================
+//==================================================================
+// 8. ALIGNMENT, BIAS & SIGNAL CACHING (H1, M2, L1)
+//==================================================================
 
-int CheckAlign(int s, int tfIdx)
+// Shared alignment helper for both stack TFs and D1 (replaces duplicated CheckAlign + DailyAlign)
+int AlignOn(const string sym, ENUM_TIMEFRAMES tf, int handle)
 {
-   ENUM_TIMEFRAMES tf = tfs[tfIdx];
-
-   int sh      = 1;              // last closed bar
-   int chShift = sh + Kijun;     // chikou's chart position for bar sh (Kijun bars back)
+   if(handle == INVALID_HANDLE) return 0;
+   int sh      = 1;
+   int chShift = sh + Kijun;
 
    MqlRates rt[];
-   if(CopyRates(syms[s], tf, 0, chShift + 1, rt) <= 0) return 0;
+   if(CopyRates(sym, tf, 0, chShift + 1, rt) <= chShift) return 0;
    ArraySetAsSeries(rt, true);
 
-   if(ArraySize(rt) <= chShift) return 0;
-
    double tenkan[1], kijun[1], senA[1], senB[1];
-   if(CopyBuffer(ich[s][tfIdx], 0, sh, 1, tenkan) <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 1, sh, 1, kijun)  <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 2, sh, 1, senA)   <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 3, sh, 1, senB)   <= 0) return 0;
+   if(CopyBuffer(handle, 0, sh, 1, tenkan) <= 0 || !ValidPx(tenkan[0])) return 0;
+   if(CopyBuffer(handle, 1, sh, 1, kijun)  <= 0 || !ValidPx(kijun[0]))  return 0;
+   if(CopyBuffer(handle, 2, sh, 1, senA)   <= 0 || !ValidPx(senA[0]))   return 0;
+   if(CopyBuffer(handle, 3, sh, 1, senB)   <= 0 || !ValidPx(senB[0]))   return 0;
 
    double closeP = rt[sh].close;
    double cHi    = MathMax(senA[0], senB[0]);
@@ -693,10 +1042,10 @@ int CheckAlign(int s, int tfIdx)
    if(!above && !below) return 0;
 
    double tenkan_ch[1], kijun_ch[1], senA_ch[1], senB_ch[1];
-   if(CopyBuffer(ich[s][tfIdx], 0, chShift, 1, tenkan_ch) <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 1, chShift, 1, kijun_ch)  <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 2, chShift, 1, senA_ch)   <= 0) return 0;
-   if(CopyBuffer(ich[s][tfIdx], 3, chShift, 1, senB_ch)   <= 0) return 0;
+   if(CopyBuffer(handle, 0, chShift, 1, tenkan_ch) <= 0 || !ValidPx(tenkan_ch[0])) return 0;
+   if(CopyBuffer(handle, 1, chShift, 1, kijun_ch)  <= 0 || !ValidPx(kijun_ch[0]))  return 0;
+   if(CopyBuffer(handle, 2, chShift, 1, senA_ch)   <= 0 || !ValidPx(senA_ch[0]))   return 0;
+   if(CopyBuffer(handle, 3, chShift, 1, senB_ch)   <= 0 || !ValidPx(senB_ch[0]))   return 0;
 
    double chik = closeP;
    double cHiC = MathMax(senA_ch[0], senB_ch[0]);
@@ -711,552 +1060,802 @@ int CheckAlign(int s, int tfIdx)
    return 0;
 }
 
-//==============================================================
-// Chain Check (bottom-up): the full stack M1..topIdx must be
-// aligned in the SAME direction for a level to open.
-//==============================================================
+void ResetBarCache(int s)
+{
+   for(int t = 0; t < TFS; t++) barAlign[t] = -2;
+   barD1Align = -2;
+   bool needKL = InpKLTP || InpRevEnabled;
+   int startI  = (int)InpKLMinTF;
+   for(int i = 0; i < KLN; i++)
+   {
+      int h = (needKL && i >= startI) ? KLIchHandle(s, i) : INVALID_HANDLE;
+      for(int q = 0; q < 4; q++)
+      {
+         barKLValid[i][q] = false;
+         barKLLine[i][q]  = 0.0;
+         if(h == INVALID_HANDLE) continue;
+         double b[1];
+         if(CopyBuffer(h, q, 1, 1, b) > 0 && ValidPx(b[0]))
+         {
+            barKLLine[i][q]  = b[0];
+            barKLValid[i][q] = true;
+         }
+      }
+   }
+}
+
+int CheckAlignCached(int s, int tfIdx)
+{
+   if(barAlign[tfIdx] == -2)
+      barAlign[tfIdx] = AlignOn(syms[s], tfs[tfIdx], ich[s][tfIdx]);
+   return barAlign[tfIdx];
+}
+
+int DailyAlignCached(int s)
+{
+   if(barD1Align == -2)
+      barD1Align = AlignOn(syms[s], PERIOD_D1, ichD1[s]);
+   return barD1Align;
+}
 
 int ChainAligned(int s, int topIdx)
 {
-   int dir = CheckAlign(s, 0);
+   int dir = CheckAlignCached(s, 0);
    if(dir == 0) return 0;
-
    for(int t = 1; t <= topIdx; t++)
-   {
-      if(CheckAlign(s, t) != dir) return 0;
-   }
+      if(CheckAlignCached(s, t) != dir) return 0;
    return dir;
 }
 
-//==============================================================
-// Daily Bias Filter (H4 tier): D1 is the bias for H4 trades.
-// Same alignment semantics as CheckAlign but on D1 — D1 bullish
-// (price + chikou above tenkan, kijun and cloud) allows only H4
-// buys, D1 bearish only H4 sells. A D1 close INSIDE the cloud
-// (or unreadable) returns 0 — no new H4 trades then.
-//==============================================================
-
-int DailyAlign(int s)
-{
-   ENUM_TIMEFRAMES tf = PERIOD_D1;
-
-   int sh      = 1;
-   int chShift = sh + Kijun;
-
-   MqlRates rt[];
-   if(CopyRates(syms[s], tf, 0, chShift + 1, rt) <= 0) return 0;
-   ArraySetAsSeries(rt, true);
-   if(ArraySize(rt) <= chShift) return 0;
-
-   double tenkan[1], kijun[1], senA[1], senB[1];
-   if(CopyBuffer(ichD1[s], 0, sh, 1, tenkan) <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 1, sh, 1, kijun)  <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 2, sh, 1, senA)   <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 3, sh, 1, senB)   <= 0) return 0;
-
-   double closeP = rt[sh].close;
-   double cHi    = MathMax(senA[0], senB[0]);
-   double cLo    = MathMin(senA[0], senB[0]);
-
-   bool above = closeP > tenkan[0] && closeP > kijun[0] && closeP > cHi;
-   bool below = closeP < tenkan[0] && closeP < kijun[0] && closeP < cLo;
-   if(!above && !below) return 0;   // D1 close inside the cloud — no H4 trades
-
-   double tenkan_ch[1], kijun_ch[1], senA_ch[1], senB_ch[1];
-   if(CopyBuffer(ichD1[s], 0, chShift, 1, tenkan_ch) <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 1, chShift, 1, kijun_ch)  <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 2, chShift, 1, senA_ch)   <= 0) return 0;
-   if(CopyBuffer(ichD1[s], 3, chShift, 1, senB_ch)   <= 0) return 0;
-
-   double chik = closeP;
-   double cHiC = MathMax(senA_ch[0], senB_ch[0]);
-   double cLoC = MathMin(senA_ch[0], senB_ch[0]);
-
-   if(above && chik > rt[chShift].high &&
-      chik > tenkan_ch[0] && chik > kijun_ch[0] && chik > cHiC) return  1;
-
-   if(below && chik < rt[chShift].low &&
-      chik < tenkan_ch[0] && chik < kijun_ch[0] && chik < cLoC) return -1;
-
-   return 0;
-}
-
-//==============================================================
-// Cloud Bias Filter: the cloud must carry the trade's bias
-// (Span A above Span B for a long, below for a short) at BOTH
-// the last closed bar (the immediate cloud where price sits)
-// and the far end of the future-cloud window. This is the
-// parent's full check — the strictest form. Used ONLY on the
-// M1 timeframe (see LevelCloudBiasOK). Unreadable values count
-// as blocking.
-//==============================================================
-
+// H1: ValidPx guards on cloud bias checks
 bool CloudBiasOK(int s, int tfIdx, int dir)
 {
    double aNow[1], bNow[1], aFar[1], bFar[1];
-   if(CopyBuffer(ich[s][tfIdx], 2, 1,         1, aNow) <= 0) return false;
-   if(CopyBuffer(ich[s][tfIdx], 3, 1,         1, bNow) <= 0) return false;
-   if(CopyBuffer(ich[s][tfIdx], 2, 1 - Kijun, 1, aFar) <= 0) return false;
-   if(CopyBuffer(ich[s][tfIdx], 3, 1 - Kijun, 1, bFar) <= 0) return false;
+   if(CopyBuffer(ich[s][tfIdx], 2, 1,         1, aNow) <= 0 || !ValidPx(aNow[0])) return false;
+   if(CopyBuffer(ich[s][tfIdx], 3, 1,         1, bNow) <= 0 || !ValidPx(bNow[0])) return false;
+   if(CopyBuffer(ich[s][tfIdx], 2, 1 - Kijun, 1, aFar) <= 0 || !ValidPx(aFar[0])) return false;
+   if(CopyBuffer(ich[s][tfIdx], 3, 1 - Kijun, 1, bFar) <= 0 || !ValidPx(bFar[0])) return false;
 
    if(dir == 1) return aNow[0] > bNow[0] && aFar[0] > bFar[0];
    return aNow[0] < bNow[0] && aFar[0] < bFar[0];
 }
 
-//==============================================================
-// Cloud Bias Filter — FUTURE-ONLY: the far end of the future-
-// cloud window (Kijun bars ahead of the last closed bar) must
-// carry the trade's bias; the immediate cloud where price sits
-// may be either direction. Used for every timeframe from M5 up
-// in the level gate, and for the H1 stand-in bias confirmation
-// (InpH1BiasCloudCheck).
-//==============================================================
-
 bool CloudBiasFarOK(int s, int tfIdx, int dir)
 {
    double aFar[1], bFar[1];
-   if(CopyBuffer(ich[s][tfIdx], 2, 1 - Kijun, 1, aFar) <= 0) return false;
-   if(CopyBuffer(ich[s][tfIdx], 3, 1 - Kijun, 1, bFar) <= 0) return false;
+   if(CopyBuffer(ich[s][tfIdx], 2, 1 - Kijun, 1, aFar) <= 0 || !ValidPx(aFar[0])) return false;
+   if(CopyBuffer(ich[s][tfIdx], 3, 1 - Kijun, 1, bFar) <= 0 || !ValidPx(bFar[0])) return false;
 
    if(dir == 1) return aFar[0] > bFar[0];
    return aFar[0] < bFar[0];
 }
 
-//==============================================================
-// Level Cloud Bias Gate (EXPERIMENTAL CHANGE): applies to every
-// tier — the tier's TF (lvl+1, always M5 or above) needs only
-// the FUTURE cloud in the trade's direction; the TF directly
-// below it is M1 for the M5 tier (full check: current AND future
-// must agree with the trade) and M5 or above for the higher
-// tiers (future-only). So: M1 = both cloud values must agree;
-// M5 upwards = current cloud may be any value, future cloud must
-// be in the trade's direction.
-//==============================================================
-
 bool LevelCloudBiasOK(int s, int lvl, int dir)
 {
-   if(!CloudBiasFarOK(s, lvl + 1, dir)) return false;   // tier TF — always M5+ — future cloud only
-   if(lvl == 0) return CloudBiasOK(s, 0, dir);          // M1 (below the M5 tier) — current AND future
-   return CloudBiasFarOK(s, lvl, dir);                  // TF below (M5+) — future cloud only
+   if(!CloudBiasFarOK(s, lvl + 1, dir)) return false;
+   if(lvl == 0) return CloudBiasOK(s, 0, dir);
+   return CloudBiasFarOK(s, lvl, dir);
 }
-
-//==============================================================
-// H4 Bias Filter: H4 is the bias for the whole stack. Every tier
-// only trades in H4's direction — H4 bullish means only buys on
-// all timeframes (a lower-TF sell is just a pullback), H4 bearish
-// means only sells. If H4 has no alignment, no trades open —
-// except on the tiers the new H1 stand-in bias covers (below).
-//==============================================================
-
-int H4Bias(int s)
-{
-   return CheckAlign(s, IDX_H4);    // 1 = bullish, -1 = bearish, 0 = flat/unreadable
-}
-
-//==============================================================
-// H1 Bias Filter (NEW). The stand-in bias for the lower tiers:
-// same alignment test as the H4 bias, one timeframe down, with
-// an optional H1 cloud-bias confirmation on top. It is only ever
-// consulted by EntryBiasOK() below, and only for the tiers the
-// user has opened up via InpH1BiasMaxTier.
-//==============================================================
 
 bool H1BiasOK(int s, int dir)
 {
-   int h1 = CheckAlign(s, IDX_H1);
-   if(h1 != dir) return false;      // H1 flat or opposed — nothing to stand in with
-
-   // Optional extra confirmation: the H1 kumo's far end (future
-   // cloud) must be twisted the trade's way — the same future-only
-   // rule that applies to every M5+ timeframe in the level gate.
-   // The immediate cloud is NOT required to match.
+   if(CheckAlignCached(s, IDX_H1) != dir) return false;
    if(InpH1BiasCloudCheck && !CloudBiasFarOK(s, IDX_H1, dir)) return false;
-
    return true;
 }
 
-// Is this tier allowed to fall back on the H1 bias at all?
 bool H1BiasTier(int lvl)
 {
-   if(InpH1BiasMode == H1BIAS_OFF)     return false;
-   if(lvl >= LEVELS - 1)               return false;   // never the H4 tier
+   if(InpH1BiasMode == H1BIAS_OFF) return false;
+   if(lvl >= LEVELS - 1)           return false;
    return lvl <= (int)InpH1BiasMaxTier;
 }
-
-//==============================================================
-// Entry Bias Gate: H4 primary, H1 stand-in for the lower tiers.
-//
-//   1. H4 aligned WITH the trade  -> allowed, whatever the tier.
-//      This is the primary path.
-//   2. H4 FLAT -> the tiers at or below InpH1BiasMaxTier may still
-//      open if H1 carries the trade — an undecided H4 no longer
-//      freezes the whole stack.
-//   3. H4 aligned AGAINST the trade -> still blocked, unless the
-//      user opts into H1BIAS_ALWAYS.
-//
-// Writes into 'via' the bias that authorised the entry so the caller
-// can log it: "H4", "H1" (stand-in on a flat H4), "H1x" (stand-in
-// against an aligned H4), "--" when no bias gate applied at all.
-//==============================================================
 
 bool EntryBiasOK(int s, int lvl, int dir, string &via)
 {
    via = "--";
-
    if(!InpH4Bias)
    {
-      // H4 bias switched off: the H1 stand-in, where enabled, is the only
-      // directional gate left on those tiers. Higher tiers stay ungated,
-      // exactly as they were when the H4 bias is switched off.
       if(!H1BiasTier(lvl)) return true;
       if(!H1BiasOK(s, dir)) return false;
       via = "H1";
       return true;
    }
 
-   int h4 = H4Bias(s);
-   if(h4 == dir) { via = "H4"; return true; }          // primary path
+   int h4 = CheckAlignCached(s, IDX_H4);
+   if(h4 == dir) { via = "H4"; return true; }
 
-   if(!H1BiasTier(lvl)) return false;                  // H1/H4 tiers need H4 itself
-   if(h4 != 0 && InpH1BiasMode != H1BIAS_ALWAYS)       // H4 is aligned the other way
-      return false;
+   if(!H1BiasTier(lvl)) return false;
+   if(h4 != 0 && InpH1BiasMode != H1BIAS_ALWAYS) return false;
    if(!H1BiasOK(s, dir)) return false;
 
-   via = (h4 == 0) ? "H1" : "H1x";   // H1x = taken against an aligned H4
+   via = (h4 == 0) ? "H1" : "H1x";
    return true;
 }
 
-//==============================================================
-// Exit Check: price TOUCHES the level TF's cloud edge — no wait
-// for a candle to close inside it. A long (entered above the
-// cloud) exits when the bid touches the cloud's upper edge; a
-// short (entered below) exits when the ask touches the lower
-// edge. Evaluated once per closed M1 bar, so a touch triggers
-// the exit within a minute. This is the trade's main exit; the
-// BE/chandelier stop is the profit-protection layer on top.
-//==============================================================
-
+// H1: ValidPx guard prevents EMPTY_VALUE (DBL_MAX) phantom long exits
 bool InCloudTouch(int s, int tfIdx, int dir)
 {
    double senA[1], senB[1];
-   if(CopyBuffer(ich[s][tfIdx], 2, 1, 1, senA) <= 0) return false;
-   if(CopyBuffer(ich[s][tfIdx], 3, 1, 1, senB) <= 0) return false;
+   if(CopyBuffer(ich[s][tfIdx], 2, 1, 1, senA) <= 0 || !ValidPx(senA[0])) return false;
+   if(CopyBuffer(ich[s][tfIdx], 3, 1, 1, senB) <= 0 || !ValidPx(senB[0])) return false;
 
-   if(dir ==  1)
+   if(dir == 1)
    {
       double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
-      return bid <= MathMax(senA[0], senB[0]);
+      return ValidPx(bid) && bid <= MathMax(senA[0], senB[0]);
    }
    if(dir == -1)
    {
       double ask = SymbolInfoDouble(syms[s], SYMBOL_ASK);
-      return ask >= MathMin(senA[0], senB[0]);
+      return ValidPx(ask) && ask >= MathMin(senA[0], senB[0]);
    }
    return false;
 }
 
-//==============================================================
-// Utility Functions
-//==============================================================
-
-// Unix time of the n-th Sunday (n >= 1) of a month, at 00:00.
-datetime NthSunday(const int year, const int mon, const int n)
+int RejectionCandle(int s, int tfIdx)
 {
-   MqlDateTime d;
-   ZeroMemory(d);
-   d.year = year; d.mon = mon; d.day = 1;
-   datetime first = StructToTime(d);
-   TimeToStruct(first, d);                          // fills day_of_week
-   int day = 1 + (7 - d.day_of_week) % 7 + 7 * (n - 1);
-   return first + (datetime)((day - 1) * 86400);
-}
+   int need = 2 + InpRejSwingBars;
+   MqlRates r[];
+   if(CopyRates(syms[s], tfs[tfIdx], 0, need, r) < need) return 0;
+   ArraySetAsSeries(r, true);
 
-// New York local time (US Eastern) from GMT: EST = GMT-5, EDT = GMT-4 from
-// 02:00 local on the second Sunday of March (07:00 GMT) to 02:00 local on
-// the first Sunday of November (06:00 GMT). Independent of the VPS clock's
-// time zone and of the broker's server time.
-datetime NewYorkTime()
-{
-   datetime gmt = TimeGMT();
-   MqlDateTime g;
-   TimeToStruct(gmt, g);
-   datetime dstOn  = NthSunday(g.year, 3, 2)  + 7 * 3600;
-   datetime dstOff = NthSunday(g.year, 11, 1) + 6 * 3600;
-   bool dst = gmt >= dstOn && gmt < dstOff;
-   return gmt - (dst ? 4 : 5) * 3600;
-}
-
-// Clock time stamped on every alert, Telegram message and log line.
-// 2026-12-09: New York time (was TimeLocal(), the VPS clock), at the
-// user's request — the desktop build keeps its PC's local time.
-string PCTime()
-{
-   MqlDateTime dt;
-   TimeToStruct(NewYorkTime(), dt);
-   int h = dt.hour;
-   string ampm = (h >= 12) ? "PM" : "AM";
-   if(h == 0) h = 12;
-   else if(h > 12) h -= 12;
-   return IntegerToString(h) + ":" + StringFormat("%02d", dt.min) + " " + ampm;
-}
-
-// Percent-encode a string as UTF-8 for an x-www-form-urlencoded body.
-string UrlEncode(const string text)
-{
-   uchar b[];
-   int n = StringToCharArray(text, b, 0, WHOLE_ARRAY, CP_UTF8) - 1;   // drop the terminating 0
-   string out = "";
-   for(int i = 0; i < n; i++)
+   double o1 = r[1].open, c1 = r[1].close, h1 = r[1].high, l1 = r[1].low;
+   double swingHi = r[2].high, swingLo = r[2].low;
+   for(int i = 3; i < need; i++)
    {
-      uchar c = b[i];
-      if((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-         c == '-' || c == '_' || c == '.' || c == '~')
-         out += CharToString(c);
-      else
-         out += StringFormat("%%%02X", (int)c);
+      if(r[i].high > swingHi) swingHi = r[i].high;
+      if(r[i].low  < swingLo) swingLo = r[i].low;
    }
-   return out;
+
+   double range = h1 - l1;
+   if(range <= 0.0) return 0;
+
+   if(c1 < o1 && h1 > swingHi)
+   {
+      if((h1 - o1) >= InpRejWickPct * range && (c1 - l1) <= InpRejClosePct * range)
+         return -1;
+   }
+   if(c1 > o1 && l1 < swingLo)
+   {
+      if((o1 - l1) >= InpRejWickPct * range && (h1 - c1) <= InpRejClosePct * range)
+         return 1;
+   }
+   return 0;
 }
 
-// Resolve the Telegram token and chat id: each comes from its input when
-// set, otherwise from MQL5/Files/telegram.txt, so a chart profile that lost
-// its inputs (an unsaved change, an abrupt restart) keeps Telegram on.
-// Logs ON/OFF and the source of each value, never the values themselves.
-void LoadTelegramConfig()
+// §86 HTF loss filters (ValidPx-hardened so unwarmed/EMPTY_VALUE buffers never fabricate blocks).
+string HTFLossBlock(int s, int lvl, int dir)
 {
-   tgToken = InpTelegramToken;
-   tgChat  = InpTelegramChatId;
-   StringTrimLeft(tgToken); StringTrimRight(tgToken);
-   StringTrimLeft(tgChat);  StringTrimRight(tgChat);
-   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
-   string srcToken = (tgToken != "") ? "input" : "";
-   string srcChat  = (tgChat  != "") ? "input" : "";
+   double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
+   if(!ValidPx(bid)) return "";
 
-   if(tgToken == "" || tgChat == "")
+   bool cloudGap = InpHTFH4CloudGap && lvl <= InpHTFH4CloudMaxTier;
+   bool stretch  = InpHTFStretchCap && lvl >= InpHTFStretchMinTier;
+   if(cloudGap || stretch)
    {
-      int h = FileOpen(TG_FILE, FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
-      if(h != INVALID_HANDLE)
+      double a4[1], kj[1], sa[1], sb[1];
+      int hAtr4 = KLAtrHandle(s, KL_H4);
+      if(hAtr4 != INVALID_HANDLE && CopyBuffer(hAtr4, 0, 1, 1, a4) > 0 && ValidPx(a4[0]))
       {
-         while(!FileIsEnding(h))
+         if(cloudGap &&
+            CopyBuffer(ich[s][IDX_H4], 2, 1, 1, sa) > 0 && ValidPx(sa[0]) &&
+            CopyBuffer(ich[s][IDX_H4], 3, 1, 1, sb) > 0 && ValidPx(sb[0]))
          {
-            string line = FileReadString(h);
-            StringTrimLeft(line); StringTrimRight(line);
-            if(line == "" || StringGetCharacter(line, 0) == '#') continue;
-            int eq = StringFind(line, "=");
-            if(eq <= 0) continue;
-            string key = StringSubstr(line, 0, eq);
-            string val = StringSubstr(line, eq + 1);
-            StringTrimLeft(key); StringTrimRight(key); StringToLower(key);
-            StringTrimLeft(val); StringTrimRight(val);
-            if(val == "") continue;
-            if(key == "token" && tgToken == "")                       { tgToken = val; srcToken = TG_FILE; }
-            if((key == "chat_id" || key == "chatid") && tgChat == "") { tgChat  = val; srcChat  = TG_FILE; }
+            double edge = (dir == 1) ? MathMax(sa[0], sb[0]) : MathMin(sa[0], sb[0]);
+            double gap  = dir * (bid - edge) / a4[0];
+            if(gap <= InpHTFH4CloudGapATR)
+               return StringFormat("H4 cloud gap %.2f ATR(H4) <= %.2f", gap, InpHTFH4CloudGapATR);
          }
-         FileClose(h);
+         if(stretch && CopyBuffer(ich[s][IDX_H4], 1, 1, 1, kj) > 0 && ValidPx(kj[0]))
+         {
+            double st = dir * (bid - kj[0]) / a4[0];
+            if(st > InpHTFStretchATR)
+               return StringFormat("stretched %.2f ATR(H4) beyond H4 kijun > %.2f", st, InpHTFStretchATR);
+         }
       }
    }
 
-   if(tgToken != "" && tgChat != "")
-      Print("Telegram: ON (token from ", srcToken, ", chat id from ", srcChat, ")");
-   else
-      Print("Telegram: OFF - ", (tgToken == "" ? "no token" : "token set"), ", ",
-            (tgChat == "" ? "no chat id" : "chat id set"),
-            ". Set InpTelegramToken/InpTelegramChatId or MQL5/Files/", TG_FILE,
-            " (token=... and chat_id=... lines)");
+   if((InpHTFD1Tenkan || InpHTFD1Cloud) && lvl <= InpHTFD1MaxTier)
+   {
+      double ad[1], tk[1], sa[1], sb[1];
+      int hAtrD = KLAtrHandle(s, KL_D1);
+      if(hAtrD != INVALID_HANDLE && CopyBuffer(hAtrD, 0, 1, 1, ad) > 0 && ValidPx(ad[0]))
+      {
+         if(InpHTFD1Tenkan && CopyBuffer(ichD1[s], 0, 1, 1, tk) > 0 && ValidPx(tk[0]))
+         {
+            double d = dir * (bid - tk[0]) / ad[0];
+            if(d < InpHTFD1TenkanATR)
+               return StringFormat("D1 tenkan gap %.2f ATR(D1) < %.2f", d, InpHTFD1TenkanATR);
+         }
+         if(InpHTFD1Cloud &&
+            CopyBuffer(ichD1[s], 2, 1, 1, sa) > 0 && ValidPx(sa[0]) &&
+            CopyBuffer(ichD1[s], 3, 1, 1, sb) > 0 && ValidPx(sb[0]))
+         {
+            double edge = (dir == 1) ? MathMax(sa[0], sb[0]) : MathMin(sa[0], sb[0]);
+            double d = dir * (bid - edge) / ad[0];
+            if(d < -InpHTFD1CloudATR)
+               return StringFormat("%.2f ATR(D1) on wrong side of D1 cloud", -d);
+         }
+      }
+   }
+   return "";
 }
 
-// Post msg to the Telegram bot chat — the VPS stand-in for the desktop
-// build's Alert() popups. No-op when the token or chat id is empty and in
-// the tester. Blocks for at most 5 s; a failure is only logged, never
-// retried, so trading is never held up by Telegram.
-void Telegram(const string msg)
+void HTFLogBlock(int s, int lvl, int dir, string why)
 {
-   if(tgToken == "" || tgChat == "") return;
-   if(MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_OPTIMIZATION)) return;
-   string url  = "https://api.telegram.org/bot" + tgToken + "/sendMessage";
-   string body = "chat_id=" + UrlEncode(tgChat) + "&text=" + UrlEncode(msg);
-   char data[];
-   char result[];
-   StringToCharArray(body, data, 0, StringLen(body));                // ASCII after encoding, no trailing 0
-   string headers = "Content-Type: application/x-www-form-urlencoded\r\n";
-   string resHeaders;
-   ResetLastError();
-   int code = WebRequest("POST", url, headers, 5000, data, result, resHeaders);
-   if(code != 200)
-      Print("Telegram send failed: HTTP ", code, ", error ", GetLastError(),
-            (code == -1 ? " (allow https://api.telegram.org under Tools > Options > Expert Advisors)" : ""),
-            " ", CharArrayToString(result));
+   datetime b = iTime(syms[s], PERIOD_H4, 0);
+   if(b <= 0) return;
+   int side = (dir == 1) ? 0 : 1;
+   if(htfLogBar[s][lvl][side] == b) return;
+   htfLogBar[s][lvl][side] = b;
+   Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + (dir == 1 ? " buy" : " sell") +
+         " blocked (§86): " + why);
 }
 
-bool SpreadOK(string sym)
+//==================================================================
+// 9. RISK SIZING & ACCOUNT GUARDS (C2, M4, M6)
+//==================================================================
+
+double MoneyPerLot(const string sym, const double dist)
+{
+   if(dist <= 0.0) return 0.0;
+   double tickValue = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE);
+   double tickSize  = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
+   if(tickValue <= 0.0 || tickSize <= 0.0) return 0.0;
+   return (dist / tickSize) * tickValue;
+}
+
+double BandRiskPct(int lvl)
+{
+   double eq    = AccountInfoDouble(ACCOUNT_EQUITY);
+   // #1 One-way HWM tier ratchet: once equityHWM crosses Tier2At/Tier3At, risk never snaps back up on drawdown
+   double refEq = (InpTierRatchetHWM && equityHWM > eq) ? equityHWM : eq;
+   bool t3 = (refEq >= InpRiskTier3At);
+   bool t2 = (refEq >= InpRiskTier2At);
+   switch(lvl)
+   {
+      case 0: return t3 ? InpRiskPctM5_T3  : t2 ? InpRiskPctM5_T2  : InpRiskPctM5;
+      case 1: return t3 ? InpRiskPctM15_T3 : t2 ? InpRiskPctM15_T2 : InpRiskPctM15;
+      case 2: return t3 ? InpRiskPctM30_T3 : t2 ? InpRiskPctM30_T2 : InpRiskPctM30;
+      case 3: return t3 ? InpRiskPctH1_T3  : t2 ? InpRiskPctH1_T2  : InpRiskPctH1;
+      case 4: return t3 ? InpRiskPctH4_T3  : t2 ? InpRiskPctH4_T2  : InpRiskPctH4;
+   }
+   return 0.0;
+}
+
+// #2 Active milestone profit floor:
+//   - HWM >= Tier2At ($7k): max(InpFloorAtTier2, HWM x (1 - InpFloorTrailTier2Pct/100))
+//   - HWM >= Tier3At ($13k): tightens to max(above, InpFloorAtTier3, HWM x (1 - InpFloorTrailPct/100))
+double ActiveProfitFloor()
+{
+   if(!InpProfitFloorEnabled || equityHWM <= 0.0) return 0.0;
+   double fl = 0.0;
+   if(equityHWM >= InpRiskTier2At)
+   {
+      if(InpFloorAtTier2 > 0.0)       fl = MathMax(fl, InpFloorAtTier2);
+      if(InpFloorTrailTier2Pct > 0.0) fl = MathMax(fl, equityHWM * (1.0 - InpFloorTrailTier2Pct / 100.0));
+   }
+   if(equityHWM >= InpRiskTier3At)
+   {
+      if(InpFloorAtTier3 > 0.0)  fl = MathMax(fl, InpFloorAtTier3);
+      if(InpFloorTrailPct > 0.0) fl = MathMax(fl, equityHWM * (1.0 - InpFloorTrailPct / 100.0));
+   }
+   return fl;
+}
+
+int ParseMilestones(string list)
+{
+   string parts[];
+   int n = StringSplit(list, ',', parts);
+   int cnt = 0;
+   for(int i = 0; i < n && cnt < MAX_MILESTONES; i++)
+   {
+      string p = parts[i];
+      StringTrimLeft(p); StringTrimRight(p);
+      double v = StringToDouble(p);
+      if(v > 0.0) milestones[cnt++] = v;
+   }
+   // Simple ascending sort so alerts fire in order
+   for(int i = 0; i < cnt; i++)
+      for(int j = i + 1; j < cnt; j++)
+         if(milestones[j] < milestones[i]) { double tmp = milestones[i]; milestones[i] = milestones[j]; milestones[j] = tmp; }
+   return cnt;
+}
+
+// Detect manual broker withdrawals (DEAL_TYPE_BALANCE < 0) in live trading and adjust equityHWM
+// down by the withdrawn cash so your own withdrawal never false-triggers the profit-floor lock.
+void SyncWithdrawalsToHWM(double eqNow)
+{
+   if(InTester() || equityHWM <= 0.0) return;
+   datetime now = TimeCurrent();
+   if(lastBalDealTime == 0) { lastBalDealTime = now; return; }
+   if(!HistorySelect(lastBalDealTime, now + 60)) return;
+
+   double withdrawn = 0.0;
+   datetime newest  = lastBalDealTime;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      if(d == 0) continue;
+      datetime dt = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
+      if(dt <= lastBalDealTime) continue;
+      if((int)HistoryDealGetInteger(d, DEAL_TYPE) == DEAL_TYPE_BALANCE)
+      {
+         double amt = HistoryDealGetDouble(d, DEAL_PROFIT);
+         if(amt < 0.0) withdrawn += (-amt);
+         if(dt > newest) newest = dt;
+      }
+   }
+   if(newest > lastBalDealTime)
+   {
+      lastBalDealTime = newest;
+      GlobalVariableSet(GVPrefix() + "BAL_T", (double)lastBalDealTime);
+   }
+   if(withdrawn > 0.0)
+   {
+      equityHWM = MathMax(eqNow, equityHWM - withdrawn);
+      GlobalVariableSet(GVPrefix() + "HWM", equityHWM);
+      double fl = ActiveProfitFloor();
+      NotifyAll(PCTime() + " | Withdrawal of $" + DoubleToString(withdrawn, 2) +
+                " detected — HWM adjusted to $" + DoubleToString(equityHWM, 2) +
+                (fl > 0.0 ? " (floor $" + DoubleToString(fl, 0) + ")" : " (no floor active)"));
+   }
+}
+
+void CheckWithdrawalMilestones(double eqNow)
+{
+   if(milestonesCount <= 0) return;
+   double crossed = 0.0;
+   for(int i = 0; i < milestonesCount; i++)
+      if(eqNow >= milestones[i] && milestones[i] > lastMilestoneHit)
+         crossed = milestones[i];
+   if(crossed <= 0.0) return;
+
+   lastMilestoneHit = crossed;
+   if(!InTester()) GlobalVariableSet(GVPrefix() + "MSTONE", lastMilestoneHit);
+   double fl = ActiveProfitFloor();
+   string suggest = (InpWithdrawSuggestPct > 0.0)
+                    ? " Bank ~$" + DoubleToString(eqNow * InpWithdrawSuggestPct / 100.0, 0) +
+                      " (" + DoubleToString(InpWithdrawSuggestPct, 0) + "%) and keep trading on house money!"
+                    : " Bank profits now and keep trading on house money!";
+   string flNote  = (fl > 0.0) ? " | floor $" + DoubleToString(fl, 0) : "";
+   NotifyAll(PCTime() + " | STRONG RECOMMENDATION — WITHDRAW NOW: Milestone $" + DoubleToString(crossed, 0) +
+             " reached (equity $" + DoubleToString(eqNow, 2) + ")." + suggest + flNote);
+}
+
+double DrawdownFactor()
+{
+   if(InpDDRiskAtPct <= 0.0 || equityHWM <= 0.0) return 1.0;
+   double eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   return (eq <= equityHWM * (1.0 - InpDDRiskAtPct / 100.0)) ? InpDDRiskFactor : 1.0;
+}
+
+double LevelRiskPct(int lvl)
+{
+   return BandRiskPct(lvl) * InpRiskScale * DrawdownFactor();
+}
+
+// C2: size on max(ATR x InpRiskATRMult, distance to tier cloud edge), capped at disaster SL
+double SizingDist(int s, int lvl, int dir)
+{
+   double a[1];
+   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || !ValidPx(a[0])) return 0.0;
+   double base = a[0] * InpRiskATRMult;
+   if(!InpSizeOnCloudDist) return base;
+
+   double dist = base;
+   double senA[1], senB[1];
+   if(CopyBuffer(ich[s][lvl + 1], 2, 1, 1, senA) > 0 && ValidPx(senA[0]) &&
+      CopyBuffer(ich[s][lvl + 1], 3, 1, 1, senB) > 0 && ValidPx(senB[0]))
+   {
+      double toCloud = (dir == 1)
+         ? SymbolInfoDouble(syms[s], SYMBOL_ASK) - MathMax(senA[0], senB[0])
+         : MathMin(senA[0], senB[0]) - SymbolInfoDouble(syms[s], SYMBOL_BID);
+      if(toCloud > dist) dist = toCloud;
+   }
+   if(InpDisasterStopEnabled)
+      dist = MathMax(base, MathMin(dist, a[0] * InpDisasterATRMult));
+   return dist;
+}
+
+// Sum of hard-stop risk across open positions of this EA on symbol that remain open beside a new order.
+// For trend entries (forReversal = false), tiers strictly below 'lvl' are excluded because supersede closes them.
+double OpenRiskMoney(int s, int lvl, bool forReversal)
+{
+   string sym = syms[s];
+   double total = 0.0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(!PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL) != sym) continue;
+      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+
+      string comm = PositionGetString(POSITION_COMMENT);
+      int l = LevelFromComment(comm);
+      if(!forReversal && l >= 0 && l < lvl) continue;   // smaller tiers will be superseded
+
+      double sl  = PositionGetDouble(POSITION_SL);
+      double cur = PositionGetDouble(POSITION_PRICE_CURRENT);
+      double vol = PositionGetDouble(POSITION_VOLUME);
+      int    dir = ((int)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+
+      double dist = 0.0;
+      if(sl > 0.0)
+         dist = MathMax(0.0, (cur - sl) * dir);
+      else if(l >= 0)
+      {
+         double a[1];
+         if(CopyBuffer(atr[s][l], 0, 1, 1, a) > 0 && ValidPx(a[0]))
+            dist = a[0] * InpDisasterATRMult;
+      }
+      total += MoneyPerLot(sym, dist) * vol;
+   }
+   return total;
+}
+
+// Returns 0.0 when the tier should be skipped (reason in 'why').
+double RiskLots(int s, int lvl, int dir, string &why)
+{
+   why = "";
+   string sym      = syms[s];
+   double fallback = InpSkipOnNoSizing ? 0.0 : InpFixedLots;
+
+   double riskPct = LevelRiskPct(lvl);
+   if(riskPct <= 0.0) { why = "risk % is 0"; return fallback; }
+
+   double stopDist = SizingDist(s, lvl, dir);
+   if(stopDist <= 0.0) { why = "ATR unreadable"; return fallback; }
+
+   double moneyPerLot = MoneyPerLot(sym, stopDist);
+   if(moneyPerLot <= 0.0) { why = "tick value unreadable"; return fallback; }
+
+   double equity    = AccountInfoDouble(ACCOUNT_EQUITY);
+   if(equity <= 0.0) { why = "equity <= 0"; return 0.0; }
+   double riskMoney = equity * (riskPct / 100.0);
+   double lots      = riskMoney / moneyPerLot;
+
+   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   double lotMin  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   double lotMax  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX);
+   lots = FloorToStep(lots, lotStep);
+   lots = MathMax(lotMin, MathMin(lotMax, lots));
+
+   // C2: cap total open hard-SL risk on the symbol
+   if(InpMaxOpenRiskPct > 0.0)
+   {
+      double a[1];
+      if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || !ValidPx(a[0])) { why = "ATR unreadable for cap"; return 0.0; }
+      double hardDist     = InpDisasterStopEnabled ? a[0] * InpDisasterATRMult : stopDist;
+      double perLotAtStop = MoneyPerLot(sym, hardDist);
+      double room         = equity * (InpMaxOpenRiskPct / 100.0) - OpenRiskMoney(s, lvl, false);
+      double maxLots      = (perLotAtStop > 0.0 && room > 0.0) ? FloorToStep(room / perLotAtStop, lotStep) : 0.0;
+      if(maxLots < lotMin)
+      {
+         why = "open-risk cap " + DoubleToString(InpMaxOpenRiskPct, 0) + "% leaves no room for min lot";
+         return 0.0;
+      }
+      if(lots > maxLots) lots = maxLots;
+   }
+
+   lots = FloorToStep(lots, lotStep);
+   if(lots < lotMin) { why = "computed lots below broker min"; return fallback; }
+   return lots;
+}
+
+// C2: returns false when InpMarginSkip is on and even lotMin exceeds free-margin budget
+bool CapLotsToMargin(const string sym, bool isBuy, double &lots)
+{
+   if(lots <= 0.0) return false;
+   double price = isBuy ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID);
+   if(!ValidPx(price)) return false;
+   double marginOne = 0.0;
+   if(!OrderCalcMargin(isBuy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, sym, lots, price, marginOne))
+      return !InpMarginSkip;
+   if(marginOne <= 0.0) return true;
+
+   double freeMargin = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   double budget     = freeMargin * (InpMarginUsePct / 100.0);
+   double lotStep    = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   double lotMin     = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   double maxLots    = (budget > 0.0) ? FloorToStep(budget * lots / marginOne, lotStep) : 0.0;
+   if(maxLots < lotMin)
+   {
+      if(InpMarginSkip) return false;
+      lots = lotMin;
+      return true;
+   }
+   if(lots > maxLots) lots = maxLots;
+   lots = FloorToStep(lots, lotStep);
+   return lots >= lotMin;
+}
+
+double PeriodStartEquity(string gv, double equityNow)
+{
+   if(InTester()) return equityNow;
+   if(GlobalVariableCheck(gv)) return GlobalVariableGet(gv);
+   GlobalVariableSet(gv, equityNow);
+   GlobalVariablesFlush();
+   return equityNow;
+}
+
+void RefreshAccountGuards()
+{
+   double eq    = AccountInfoDouble(ACCOUNT_EQUITY);
+   int    today = (int)(TimeCurrent() / 86400);
+   int    week  = (today + 3) / 7;   // Monday-start server week
+
+   if(InpDailyLossPct > 0.0 && today != dayKey)
+   {
+      dayStartEq = PeriodStartEquity(GVPrefix() + "DAY_" + IntegerToString(today), eq);
+      dayKey     = today;
+   }
+   if(InpWeeklyLossPct > 0.0 && week != weekKey)
+   {
+      weekStartEq = PeriodStartEquity(GVPrefix() + "WEEK_" + IntegerToString(week), eq);
+      weekKey     = week;
+   }
+   if(InpDDRiskAtPct > 0.0 || InpTierRatchetHWM || InpProfitFloorEnabled)
+   {
+      string gv = GVPrefix() + "HWM";
+      if(equityHWM <= 0.0)
+      {
+         bool resetHWM = InpDDResetHWM || InpResetProfitLock;
+         equityHWM = (!InTester() && GlobalVariableCheck(gv) && !resetHWM) ? GlobalVariableGet(gv) : eq;
+         if(!InTester()) GlobalVariableSet(gv, equityHWM);
+      }
+      // Adjust HWM cleanly for manual broker withdrawals before testing the floor
+      SyncWithdrawalsToHWM(eq);
+      if(eq > equityHWM)
+      {
+         equityHWM = eq;
+         if(!InTester()) GlobalVariableSet(gv, equityHWM);
+      }
+      // Announce one-way tier ratchets once per milestone
+      if(InpTierRatchetHWM)
+      {
+         if(equityHWM >= InpRiskTier3At && tierAnnounced < 3)
+         {
+            tierAnnounced = 3;
+            double fl = ActiveProfitFloor();
+            string msg = PCTime() + " | Milestone $" + DoubleToString(InpRiskTier3At, 0) +
+                         " reached (HWM $" + DoubleToString(equityHWM, 2) + ") — risk locked to Tier 3" +
+                         (fl > 0.0 ? ", profit floor $" + DoubleToString(fl, 0) + " armed" : "");
+            NotifyAll(msg);
+         }
+         else if(equityHWM >= InpRiskTier2At && tierAnnounced < 2)
+         {
+            tierAnnounced = 2;
+            double fl = ActiveProfitFloor();
+            string msg = PCTime() + " | Milestone $" + DoubleToString(InpRiskTier2At, 0) +
+                         " reached (HWM $" + DoubleToString(equityHWM, 2) + ") — risk locked to Tier 2" +
+                         (fl > 0.0 ? ", profit floor $" + DoubleToString(fl, 0) + " armed" : "");
+            NotifyAll(msg);
+         }
+      }
+   }
+
+   // Informational withdrawal milestone alerts (never pause trading)
+   CheckWithdrawalMilestones(eq);
+
+   // #2 Trigger milestone profit-floor lock once equity pulls back to/below active floor
+   if(InpProfitFloorEnabled && !profitFloorLocked)
+   {
+      double fl = ActiveProfitFloor();
+      if(fl > 0.0 && eq <= fl)
+      {
+         profitFloorLocked = true;
+         if(!InTester())
+         {
+            GlobalVariableSet(GVPrefix() + "PFLOCK", 1.0);
+            GlobalVariablesFlush();
+         }
+         string msg = PCTime() + " | PROFIT FLOOR HIT (equity $" + DoubleToString(eq, 2) +
+                      " <= floor $" + DoubleToString(fl, 2) + ", HWM $" + DoubleToString(equityHWM, 2) +
+                      ") — closing all trades & pausing entries. Withdraw profits and set InpResetProfitLock=true to resume.";
+         NotifyAll(msg);
+      }
+   }
+}
+
+void ServerClock(int &minuteOfDay, int &dayOfWeek)
+{
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   minuteOfDay = dt.hour * 60 + dt.min;
+   dayOfWeek   = dt.day_of_week;
+}
+
+bool FridayFlatNow()
+{
+   if(InpFriFlatHour < 0) return false;
+   int mod, dow;
+   ServerClock(mod, dow);
+   return dow == 5 && mod >= InpFriFlatHour * 60;
+}
+
+void NotifyGuardOnce(string key, string text)
+{
+   if(!InpNotifyGuards || key == guardPushed) return;
+   guardPushed = key;
+   NotifyAll(PCTime() + " | " + text);
+}
+
+bool SpreadOK(const string sym)
 {
    if(InpMaxSpreadPoints <= 0) return true;
    return SymbolInfoInteger(sym, SYMBOL_SPREAD) <= InpMaxSpreadPoints;
 }
 
-//==============================================================
-// Risk Management — per-level risk as a fixed % of the ACTUAL
-// equity at entry, in three equity tiers that DE-RISK as the
-// account grows: full regime below InpRiskTier2At (M5/M15 1%,
-// M30 5%, H1 10%, H4 20%), half regime between the tiers
-// (0.5/0.5/2.5/5/10), and the tiny regime at InpRiskTier3At and
-// above (0.1/0.1/0.2/1/2). Sizing measures the % against a
-// reference distance of ATR(level TF) x InpRiskATRMult, the same
-// ATR-based sizing philosophy as the H4 VPS build. More equity
-// -> more risk money -> bigger lots at the same ATR distance;
-// no multipliers on top. Falls back to InpFixedLots when the
-// sizing data is unavailable, and every order is capped to the
-// free margin so it fills fully.
-//==============================================================
-
-double LevelRiskPct(int lvl)
+// XM: check broker trade session schedule so quote-only open minutes (e.g. Mon 01:00) don't send 10018 orders
+bool TradeSessionOpen(const string sym)
 {
-   double eq = AccountInfoDouble(ACCOUNT_EQUITY);
-   bool t3 = (eq >= InpRiskTier3At);
-   bool t2 = (eq >= InpRiskTier2At);
-   switch(lvl)
+   if(!InpSessionTradeGuard) return true;
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   int nowSec = dt.hour * 3600 + dt.min * 60 + dt.sec;
+   ENUM_DAY_OF_WEEK dow = (ENUM_DAY_OF_WEEK)dt.day_of_week;
+   datetime from = 0, to = 0;
+   bool anySession = false;
+   for(uint idx = 0; idx < 8; idx++)
    {
-      case 0:  return t3 ? InpRiskPctM5_T3  : t2 ? InpRiskPctM5_T2  : InpRiskPctM5;
-      case 1:  return t3 ? InpRiskPctM15_T3 : t2 ? InpRiskPctM15_T2 : InpRiskPctM15;
-      case 2:  return t3 ? InpRiskPctM30_T3 : t2 ? InpRiskPctM30_T2 : InpRiskPctM30;
-      case 3:  return t3 ? InpRiskPctH1_T3  : t2 ? InpRiskPctH1_T2  : InpRiskPctH1;
-      case 4:  return t3 ? InpRiskPctH4_T3  : t2 ? InpRiskPctH4_T2  : InpRiskPctH4;
+      if(!SymbolInfoSessionTrade(sym, dow, idx, from, to)) break;
+      anySession = true;
+      int fromSec = (int)(from % 86400);
+      int toSec   = (int)(to   % 86400);
+      if(toSec == 0 && to > from) toSec = 86400;
+      if(nowSec >= fromSec && nowSec < toSec) return true;
    }
-   return 0.0;
+   return !anySession;
 }
 
-double RiskLots(int s, int lvl)
+// M4: verify trade session schedule (always), plus live connectivity, AutoTrading, and full trading mode
+bool TradeEnvironmentOK(int s, string &why)
 {
-   double riskPct = LevelRiskPct(lvl);
-   if(riskPct <= 0) return InpFixedLots;
-
-   double a[1];
-   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || a[0] <= 0) return InpFixedLots;
-   double stopDist = a[0] * InpRiskATRMult;
-
-   double tickValue = SymbolInfoDouble(syms[s], SYMBOL_TRADE_TICK_VALUE);
-   double tickSize  = SymbolInfoDouble(syms[s], SYMBOL_TRADE_TICK_SIZE);
-   if(tickValue <= 0 || tickSize <= 0) return InpFixedLots;
-
-   double moneyPerLot = (stopDist / tickSize) * tickValue;
-   if(moneyPerLot <= 0) return InpFixedLots;
-
-   double riskMoney = AccountInfoDouble(ACCOUNT_EQUITY) * (riskPct / 100.0);
-   double lots      = riskMoney / moneyPerLot;
-
-   double lotStep = SymbolInfoDouble(syms[s], SYMBOL_VOLUME_STEP);
-   double lotMin  = SymbolInfoDouble(syms[s], SYMBOL_VOLUME_MIN);
-   double lotMax  = SymbolInfoDouble(syms[s], SYMBOL_VOLUME_MAX);
-   if(lotStep > 0) lots = MathFloor(lots / lotStep) * lotStep;
-   lots = MathMax(lotMin, MathMin(lotMax, lots));
-
-   return (lots > 0) ? lots : InpFixedLots;
+   why = "";
+   if(!TradeSessionOpen(syms[s]))
+   {
+      why = "outside broker trade session";
+      return false;
+   }
+   if(InTester()) return true;
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+   {
+      why = "terminal disconnected";
+      return false;
+   }
+   if(!MQLInfoInteger(MQL_TRADE_ALLOWED) || !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
+      !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED))
+   {
+      why = "AutoTrading disabled";
+      return false;
+   }
+   if((int)SymbolInfoInteger(syms[s], SYMBOL_TRADE_MODE) != SYMBOL_TRADE_MODE_FULL)
+   {
+      why = "symbol trade mode not full (market closed/restricted)";
+      return false;
+   }
+   return true;
 }
 
-// Scale a single order down so it commits at most InpMarginUsePct % of the
-// free margin (R5: the parent committed up to 100%, leaving nothing against
-// floating drawdown). lots never drops below the broker minimum.
-void CapLotsToMargin(string sym, bool isBuy, double &lots)
+string EntryBlockReason(int s)
 {
-   if(lots <= 0) return;
-   double price = isBuy ? SymbolInfoDouble(sym, SYMBOL_ASK)
-                        : SymbolInfoDouble(sym, SYMBOL_BID);
-   double marginOne = 0.0;
-   if(!OrderCalcMargin(isBuy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, sym, lots, price, marginOne))
-      return;
-   if(marginOne <= 0) return;
-   double budget  = AccountInfoDouble(ACCOUNT_MARGIN_FREE) * (InpMarginUsePct / 100.0);
-   double maxLots = budget * lots / marginOne;
-   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
-   double lotMin  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
-   if(lotStep > 0) maxLots = MathFloor(maxLots / lotStep) * lotStep;
-   maxLots = MathMax(lotMin, maxLots);
-   if(lots > maxLots) lots = maxLots;
+   if(profitFloorLocked)    return "profit floor locked — withdraw profits and reset";
+   if(symBlockedUnknown[s]) return "unknown magic position open";
+   if(!SpreadOK(syms[s]))   return "spread above InpMaxSpreadPoints";
+   if(FridayFlatNow())      return "Friday flat hour reached";
+
+   double eq = AccountInfoDouble(ACCOUNT_EQUITY);
+   if(InpDailyLossPct > 0.0 && dayStartEq > 0.0 && eq <= dayStartEq * (1.0 - InpDailyLossPct / 100.0))
+   {
+      NotifyGuardOnce("D" + IntegerToString(dayKey),
+                      "Daily loss limit " + DoubleToString(InpDailyLossPct, 1) +
+                      "% reached — no new entries until next server day");
+      return "daily loss limit reached";
+   }
+   if(InpWeeklyLossPct > 0.0 && weekStartEq > 0.0 && eq <= weekStartEq * (1.0 - InpWeeklyLossPct / 100.0))
+   {
+      NotifyGuardOnce("W" + IntegerToString(weekKey),
+                      "Weekly loss limit " + DoubleToString(InpWeeklyLossPct, 1) +
+                      "% reached — no new entries until next week");
+      return "weekly loss limit reached";
+   }
+   return "";
 }
 
-//==============================================================
-// Trading Functions
-//==============================================================
+//==================================================================
+// 10. ORDER EXECUTION (C3, C4, M4)
+//==================================================================
 
-// 'via' names the bias that authorised the entry ("H4", "H1" stand-in,
-// "H1x" counter-H4 stand-in, "--" none) — logged so the H1-bias trades
-// are separable from the H4 ones when reviewing the journal.
 bool OpenLevel(int s, int lvl, int dir, double lots, string via)
 {
-   string sym = syms[s];
+   string sym     = syms[s];
    string comment = LevelComment(lvl, dir);
-   double price = (dir == 1) ? SymbolInfoDouble(sym, SYMBOL_ASK)
-                             : SymbolInfoDouble(sym, SYMBOL_BID);
+   double price   = (dir == 1) ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID);
+   if(!ValidPx(price)) return false;
 
-   // R5: pick a filling mode this symbol actually supports — CTrade's FOK
-   // default gets retcode 10030 (invalid fill) on IOC-only brokers.
    trade.SetTypeFillingBySymbol(sym);
 
-   // R3: disaster stop — a wide hard SL bounding gap/disconnect loss.
-   // Anchored at the entry price so the tail definition is fixed; the BE/
-   // chandelier layer takes it over once the trade turns green. If ATR or
-   // the broker distance check makes it invalid right now, the order goes
-   // out without it and ManageLevelProtection re-attaches next minute.
    double sl = 0.0;
    if(InpDisasterStopEnabled)
    {
       double a[1];
-      if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) > 0 && a[0] > 0)
+      if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) > 0 && ValidPx(a[0]))
       {
          double point   = SymbolInfoDouble(sym, SYMBOL_POINT);
          double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
-         int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+         int    digits  = SymDigits(sym);
          double dist    = MathMax(a[0] * InpDisasterATRMult, minDist + point);
          sl             = NormalizeDouble((dir == 1) ? price - dist : price + dist, digits);
 
-         // A long's SL triggers on the BID, a short's on the ASK — validate
-         // against the side that will actually trip it.
          double bidNow  = SymbolInfoDouble(sym, SYMBOL_BID);
          double askNow  = SymbolInfoDouble(sym, SYMBOL_ASK);
-         bool   slValid = (dir == 1) ? (sl > 0 && sl < bidNow - minDist)
-                                     : (sl > 0 && sl > askNow + minDist);
+         bool   slValid = (dir == 1) ? (sl > 0.0 && sl < bidNow - minDist)
+                                     : (sl > 0.0 && sl > askNow + minDist);
          if(!slValid) sl = 0.0;
       }
    }
 
-   bool ok = (dir == 1) ? trade.Buy(lots, sym, price, sl, 0, comment)
-                        : trade.Sell(lots, sym, price, sl, 0, comment);
+   bool sent = (dir == 1) ? trade.Buy(lots, sym, price, sl, 0.0, comment)
+                          : trade.Sell(lots, sym, price, sl, 0.0, comment);
+   bool ok   = sent && OrderFilledOK(trade.ResultRetcode());
    if(ok)
    {
-      state[s][lvl] = dir;
-      entryPrice[s][lvl] = price;   // BE + spike-lock trail references
-      peakHigh[s][lvl]   = price;
-      peakLow[s][lvl]    = price;
-      beMoved[s][lvl]    = false;
-      ResetKLMemory(s, lvl);                                         // §75
+      double fillPx = (InpUseFillPrice && ValidPx(trade.ResultPrice())) ? trade.ResultPrice() : price;
+      state[s][lvl]       = dir;
+      entryPrice[s][lvl]  = fillPx;
+      peakHigh[s][lvl]    = fillPx;
+      peakLow[s][lvl]     = fillPx;
+      peakRebuilt[s][lvl] = true;
+      peakFrom[s][lvl]    = TimeCurrent() - (TimeCurrent() % 60);
+      beMoved[s][lvl]     = false;
+      exitNotified[s][lvl]= false;
+      ResetKLMemory(s, lvl, true);
+
+      // Grab position identifier immediately if visible so GV persistence binds cleanly
+      for(int i = PositionsTotal() - 1; i >= 0; i--)
+      {
+         ulong tk = PositionGetTicket(i);
+         if(!PositionSelectByTicket(tk)) continue;
+         if(PositionGetString(POSITION_SYMBOL) == sym &&
+            (int)PositionGetInteger(POSITION_MAGIC) == MAGIC &&
+            PositionGetString(POSITION_COMMENT) == comment)
+         {
+            posId[s][lvl] = PositionGetInteger(POSITION_IDENTIFIER);
+            break;
+         }
+      }
+
       double fa[1];
-      if(CopyBuffer(atr[s][lvl], 0, 1, 1, fa) > 0 && fa[0] > 0)
-         klFloor[s][lvl] = price + dir * InpKLFloorATR * fa[0];
+      if(CopyBuffer(atr[s][lvl], 0, 1, 1, fa) > 0 && ValidPx(fa[0]))
+         klFloor[s][lvl] = fillPx + dir * InpKLFloorATR * fa[0];
+      SaveTierKLState(s, lvl);
+
       string action = (dir == 1) ? "Buy" : "Sell";
       string msg = PCTime() + " | " + action + " " + sym + " " + tfName[lvl + 1] +
-                   " @ " + DoubleToString(lots, 2) + " (bottom-up, bias " + via + ")";
-      Print(msg); SendNotification(msg); Telegram(msg);
+                   " @ " + DoubleToString(lots, VolumeDigits(SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP))) +
+                   " (fill " + DoubleToString(fillPx, SymDigits(sym)) + ", bias " + via + ")";
+      NotifyAll(msg);
    }
    return ok;
 }
 
-// Close all positions of the level; returns true only when none remain
-// open, so a failed close (requote, halt) is retried instead of freeing
-// the level for a fresh entry.
+// C3: always set symbol filling mode BEFORE closing; verify zero remaining positions
 bool CloseLevelPositions(int s, int lvl)
 {
    string sym = syms[s];
+   trade.SetTypeFillingBySymbol(sym);
+
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
       if(!PositionSelectByTicket(ticket)) continue;
-
       if(PositionGetString(POSITION_SYMBOL) == sym &&
          (int)PositionGetInteger(POSITION_MAGIC) == MAGIC &&
-         (PositionGetString(POSITION_COMMENT) == LevelComment(lvl, 1) ||
-          PositionGetString(POSITION_COMMENT) == LevelComment(lvl, -1)))
+         LevelFromComment(PositionGetString(POSITION_COMMENT)) == lvl)
       {
-         if(!trade.PositionClose(ticket))
+         if(!trade.PositionClose(ticket) || !OrderFilledOK(trade.ResultRetcode()))
             Print(PCTime() + " | " + sym + " " + tfName[lvl + 1] + " close failed, retcode " +
                   IntegerToString(trade.ResultRetcode()));
       }
@@ -1268,261 +1867,64 @@ bool CloseLevelPositions(int s, int lvl)
       if(!PositionSelectByTicket(ticket)) continue;
       if(PositionGetString(POSITION_SYMBOL) == sym &&
          (int)PositionGetInteger(POSITION_MAGIC) == MAGIC &&
-         (PositionGetString(POSITION_COMMENT) == LevelComment(lvl, 1) ||
-          PositionGetString(POSITION_COMMENT) == LevelComment(lvl, -1))) return false;
+         LevelFromComment(PositionGetString(POSITION_COMMENT)) == lvl)
+         return false;
    }
    return true;
 }
 
-//==============================================================
-// Profit Protection (VPS-style systems, per level):
-//   * Break-even — once the trade is in profit by >= the ATR
-//     threshold (InpBEProfitATR x ATR for M5/M15/M30, the tighter
-//     InpBEProfitH1H4 x ATR for H1/H4), the stop moves to entry
-//     plus InpBECoverPoints. One-shot per trade (beMoved).
-//   * Chandelier trail — H1/H4 levels trail the stop behind the
-//     peak once profitable by InpTrailActivateATR x ATR; the
-//     lower levels arm it only on a spike (InpSpikeLockATR x ATR).
-//     The reference is the highest high / lowest low of the level
-//     TF, including the bar still forming; it only ever tightens
-//     and never sits inside the broker minimum stop.
-// ATR comes from the level's own TF, so H4/H1 protection is sized
-// to those timeframes. The only hard stop is the wide R3 disaster
-// SL; if it ever goes missing, it is re-attached here.
-//==============================================================
-
-bool LevelTicket(int s, int lvl, ulong &ticket)
-{
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
-   {
-      ticket = PositionGetTicket(i);
-      if(!PositionSelectByTicket(ticket)) continue;
-      if(PositionGetString(POSITION_SYMBOL) != syms[s]) continue;
-      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
-      string comm = PositionGetString(POSITION_COMMENT);
-      if(comm == LevelComment(lvl, 1) || comm == LevelComment(lvl, -1)) return true;
-   }
-   return false;
-}
-
-void ManageLevelProtection(int s, int lvl)
-{
-   int dir = state[s][lvl];
-   if(dir == 0) return;
-
-   double a[1];
-   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || a[0] <= 0) return;
-   double atrVal = a[0];
-
-   // The reference point is the extreme of the level-TF bar that is still
-   // forming, so a peak is locked in before it retraces
-   MqlRates tfx[];
-   if(CopyRates(syms[s], tfs[lvl + 1], 0, 1, tfx) <= 0) return;
-   ArraySetAsSeries(tfx, true);
-
-   bool isLong = (dir == 1);
-   if(isLong)
-   {
-      if(tfx[0].high > peakHigh[s][lvl]) peakHigh[s][lvl] = tfx[0].high;
-   }
-   else
-   {
-      if(tfx[0].low < peakLow[s][lvl]) peakLow[s][lvl] = tfx[0].low;
-   }
-
-   double point   = SymbolInfoDouble(syms[s], SYMBOL_POINT);
-   double minDist = SymbolInfoInteger(syms[s], SYMBOL_TRADE_STOPS_LEVEL) * point;
-   int    digits  = (int)SymbolInfoInteger(syms[s], SYMBOL_DIGITS);
-
-   ulong ticket;
-   if(!LevelTicket(s, lvl, ticket)) return;
-   double slCur = PositionGetDouble(POSITION_SL);
-   double tpCur = PositionGetDouble(POSITION_TP);   // §75: every modify keeps the key-level TP
-
-   double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
-   double ask = SymbolInfoDouble(syms[s], SYMBOL_ASK);
-
-   // R3: self-heal a missing disaster stop (it was skipped at send time
-   // because it was invalid then, or stripped later). Anchored at the ENTRY
-   // price so the tail definition never drifts; only attaches while no
-   // other stop exists — BE/chandelier take over from there and only ever
-   // tighten.
-   if(InpDisasterStopEnabled && slCur == 0.0)
-   {
-      double dSl = NormalizeDouble(isLong ? entryPrice[s][lvl] - InpDisasterATRMult * atrVal
-                                          : entryPrice[s][lvl] + InpDisasterATRMult * atrVal,
-                                   digits);
-      bool okD = isLong ? (dSl > 0 && dSl < bid - minDist)
-                        : (dSl > ask + minDist);
-      if(okD)
-      {
-         if(trade.PositionModify(ticket, dSl, tpCur))
-            slCur = dSl;
-         else
-            Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " disaster SL attach failed, retcode " +
-                  IntegerToString(trade.ResultRetcode()));
-      }
-   }
-
-   // Break-even: tighter arming threshold on the long-running H1/H4 levels
-   double beATR = (lvl >= 3) ? InpBEProfitH1H4 : InpBEProfitATR;
-   if(!beMoved[s][lvl])
-   {
-      bool armed = isLong ? (bid >= entryPrice[s][lvl] + beATR * atrVal)
-                          : (ask <= entryPrice[s][lvl] - beATR * atrVal);
-      if(armed)
-      {
-         double slNew = isLong ? entryPrice[s][lvl] + InpBECoverPoints * point
-                               : entryPrice[s][lvl] - InpBECoverPoints * point;
-         slNew = NormalizeDouble(slNew, digits);
-
-         bool ok = isLong ? (slNew > slCur + point && slNew < bid - minDist)
-                          : (slNew < slCur - point && slNew > ask + minDist);
-         if(ok)
-         {
-            if(!trade.PositionModify(ticket, slNew, tpCur))
-               Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " BE SL modify failed, retcode " +
-                     IntegerToString(trade.ResultRetcode()));
-            else
-               beMoved[s][lvl] = true;
-         }
-      }
-   }
-
-   // Chandelier trail behind the peak. H1/H4 levels get the full
-   // chandelier: it arms once the trade is profitable by InpTrailActivateATR
-   // x ATR so long-running higher-TF trades are always protected. The lower
-   // levels keep the spike-gated trail (InpSpikeLockATR x ATR). Only ever
-   // tightens, keeps out of the broker minimum stop distance, and skips
-   // microscopic improvements (0.3x ATR).
-   // Re-read the current stop first — the BE block above may have moved it.
-   if(!LevelTicket(s, lvl, ticket)) return;
-   slCur = PositionGetDouble(POSITION_SL);
-   tpCur = PositionGetDouble(POSITION_TP);
-
-   double armATR = (lvl >= 3) ? InpTrailActivateATR : InpSpikeLockATR;
-   bool armed = isLong ? (bid >= entryPrice[s][lvl] + armATR * atrVal)
-                       : (ask <= entryPrice[s][lvl] - armATR * atrVal);
-   if(armed)
-   {
-      double slNew = isLong ? peakHigh[s][lvl] - InpTrailATR * atrVal
-                            : peakLow[s][lvl] + InpTrailATR * atrVal;
-      slNew = NormalizeDouble(slNew, digits);
-
-      bool ok = isLong ? (slNew > slCur + point && slNew < bid - minDist &&
-                          slNew - slCur >= 0.3 * atrVal)
-                       : (slNew < slCur - point && slNew > ask + minDist &&
-                          slCur - slNew >= 0.3 * atrVal);
-      if(ok)
-      {
-         if(!trade.PositionModify(ticket, slNew, tpCur))
-            Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " trail SL modify failed, retcode " +
-                  IntegerToString(trade.ResultRetcode()));
-      }
-   }
-}
-
-//==============================================================
-// Rejection Candle Exit: closes a trade when a VERY STRONG
-// rejection forms against it on the tier TF (last closed bar).
-// All four conditions must hold — a swing sweep plus a dominant
-// wick plus a strong close-back on a candle whose body opposes
-// the trade:
-//   Bearish rejection (kills a LONG):
-//     - bearish body (c1 < o1)
-//     - takes out the swing high of the previous
-//       InpRejSwingBars bars (h1 > highest high before it)
-//     - upper wick >= InpRejWickPct of the candle's total range
-//     - close in the bottom InpRejClosePct of the range
-//       (closed strongly back from the sweep high)
-//   Bullish rejection (kills a SHORT): mirrored.
-// Returns 1 (bullish), -1 (bearish), 0 (none).
-//==============================================================
-
-int RejectionCandle(int s, int tfIdx)
-{
-   int need = 2 + InpRejSwingBars;
-   MqlRates r[];
-   if(CopyRates(syms[s], tfs[tfIdx], 0, need, r) < need) return 0;
-   ArraySetAsSeries(r, true);
-
-   double o1 = r[1].open, c1 = r[1].close, h1 = r[1].high, l1 = r[1].low;
-
-   // Swing extreme of the InpRejSwingBars bars before the rejection candle
-   double swingHi = r[2].high, swingLo = r[2].low;
-   for(int i = 3; i < need; i++)
-   {
-      if(r[i].high > swingHi) swingHi = r[i].high;
-      if(r[i].low  < swingLo) swingLo = r[i].low;
-   }
-
-   double range = h1 - l1;
-   if(range <= 0) return 0;
-
-   // Bearish rejection: sweeps the swing high and closes strongly back
-   if(c1 < o1 && h1 > swingHi)
-   {
-      double upperWick = h1 - o1;               // bearish: high minus open
-      double closeBack = c1 - l1;               // distance closed back from the low
-      if(upperWick >= InpRejWickPct * range &&
-         closeBack <= InpRejClosePct * range)
-         return -1;
-   }
-
-   // Bullish rejection: sweeps the swing low and closes strongly back
-   if(c1 > o1 && l1 < swingLo)
-   {
-      double lowerWick = o1 - l1;               // bullish: open minus low
-      double closeBack = h1 - c1;               // distance closed back from the high
-      if(lowerWick >= InpRejWickPct * range &&
-         closeBack <= InpRejClosePct * range)
-         return 1;
-   }
-   return 0;
-}
-
-// Close a level's positions with a notification; returns true only
-// when nothing remains open, so a failed close is retried next bar.
+// C4: broker close executes FIRST, notifications AFTER; InpQuietRetries avoids retry alert storms
 bool ExitLevel(int s, int l, string reason)
 {
    string side = (state[s][l] == 1) ? "Long" : "Short";
-   string msg  = PCTime() + " | Close " + syms[s] + " " + side + " " +
-                 tfName[l + 1] + " (" + reason + ")";
-   Print(msg); SendNotification(msg); Telegram(msg);
+   bool closed = CloseLevelPositions(s, l);
 
-   if(CloseLevelPositions(s, l))
+   if(closed)
    {
-      state[s][l] = 0;
-      msg = PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " level closed";
-      Print(msg); SendNotification(msg);   // confirmation only — no Telegram, as the desktop build pops no Alert here
+      state[s][l]        = 0;
+      exitNotified[s][l] = false;
+      ResetKLMemory(s, l, true);
+      string msg = PCTime() + " | Close " + syms[s] + " " + side + " " +
+                   tfName[l + 1] + " (" + reason + ")";
+      NotifyAll(msg);
       return true;
    }
-   msg = PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " exit signal but positions still open — will retry";
-   Print(msg); Telegram(msg);
+
+   string retry = PCTime() + " | " + syms[s] + " " + side + " " + tfName[l + 1] +
+                  " exit (" + reason + ") failed — positions still open, will retry";
+   Print(retry);
+   if(!InpQuietRetries || !exitNotified[s][l])
+   {
+      exitNotified[s][l] = true;
+      SendNotification(retry);
+      Telegram(retry);
+   }
    return false;
 }
 
-//==============================================================
-// §75 HTF key levels
-//==============================================================
+//==================================================================
+// 11. §75 HTF KEY LEVELS (H2, M2, M3)
+//==================================================================
 
-// Lines above tier lvl start at KL index lvl (the tier's own TF is lvl-1).
 int KLFirst(int lvl)
 {
    return (lvl > (int)InpKLMinTF) ? lvl : (int)InpKLMinTF;
 }
 
-// Line q (0 tenkan, 1 kijun, 2 Span A, 3 Span B) of key TF i on its last closed bar.
 bool KLLine(int s, int i, int q, double &v)
 {
+   if(i < 0 || i >= KLN || q < 0 || q >= 4) return false;
+   if(barKLValid[i][q]) { v = barKLLine[i][q]; return true; }
+   int h = KLIchHandle(s, i);
+   if(h == INVALID_HANDLE) return false;
    double b[1];
-   if(CopyBuffer(klIch[s][i], q, 1, 1, b) <= 0) return false;
-   if(b[0] <= 0 || b[0] == EMPTY_VALUE) return false;
+   if(CopyBuffer(h, q, 1, 1, b) <= 0 || !ValidPx(b[0])) return false;
+   barKLLine[i][q]  = b[0];
+   barKLValid[i][q] = true;
    v = b[0];
    return true;
 }
 
-// Nearest line at or beyond the profit floor in the trade's direction.
 bool KLNext(int s, int lvl, int dir, double floorPx, double &L, int &li)
 {
    li = -1; L = 0.0;
@@ -1537,33 +1939,53 @@ bool KLNext(int s, int lvl, int dir, double floorPx, double &L, int &li)
    return li >= 0;
 }
 
-// The range a touch is tested on for key TF i: the last closed M1 bar (REVT_PRICE) or the line-TF
-// candle holding it, from its open (REVT_TF_BAR).
+// M2: incremental forming-bar high/low tracking avoids copying 30k M1 bars on MN1 in REVT_TF_BAR mode
 bool KLTouchRange(int s, int i, double &lo, double &hi, datetime &bar)
 {
    MqlRates m1[];
    if(CopyRates(syms[s], PERIOD_M1, 1, 1, m1) != 1) return false;
    lo = m1[0].low; hi = m1[0].high; bar = m1[0].time;
    if(InpRevTouchMode != REVT_TF_BAR) return true;
+
    int sh = iBarShift(syms[s], klTf[i], m1[0].time);
    if(sh < 0) return false;
    bar = iTime(syms[s], klTf[i], sh);
-   hi  = iHigh(syms[s], klTf[i], sh);
-   lo  = iLow(syms[s], klTf[i], sh);
-   if(sh == 0)                       // forming candle: only up to the last closed M1 bar
+   if(bar <= 0) return false;
+   if(sh > 0)
    {
-      MqlRates r[];
-      int n = CopyRates(syms[s], PERIOD_M1, bar, m1[0].time, r);
-      if(n <= 0) return false;
-      hi = r[0].high; lo = r[0].low;
-      for(int b = 1; b < n; b++) { if(r[b].high > hi) hi = r[b].high; if(r[b].low < lo) lo = r[b].low; }
+      hi = iHigh(syms[s], klTf[i], sh);
+      lo = iLow(syms[s], klTf[i], sh);
+      return ValidPx(hi) && ValidPx(lo);
    }
-   return true;
+   // Forming candle: maintain incremental range across closed M1 bars since candle open
+   if(klFormBar[s][i] != bar)
+   {
+      klFormBar[s][i] = bar;
+      klFormHi[s][i]  = m1[0].high;
+      klFormLo[s][i]  = m1[0].low;
+      // Seed once if EA started mid-candle (bounded to at most 1440 bars for safety)
+      if(m1[0].time > bar)
+      {
+         MqlRates seed[];
+         datetime fromT = (m1[0].time - bar > 1440 * 60) ? (m1[0].time - 1440 * 60) : bar;
+         int n = CopyRates(syms[s], PERIOD_M1, fromT, m1[0].time, seed);
+         for(int b = 0; b < n; b++)
+         {
+            if(seed[b].high > klFormHi[s][i]) klFormHi[s][i] = seed[b].high;
+            if(seed[b].low  < klFormLo[s][i]) klFormLo[s][i] = seed[b].low;
+         }
+      }
+   }
+   else
+   {
+      if(m1[0].high > klFormHi[s][i]) klFormHi[s][i] = m1[0].high;
+      if(m1[0].low  < klFormLo[s][i]) klFormLo[s][i] = m1[0].low;
+   }
+   hi = klFormHi[s][i];
+   lo = klFormLo[s][i];
+   return ValidPx(hi) && ValidPx(lo);
 }
 
-// The line above tier lvl that the last closed M1 bar TOUCHED (its low..high, widened by tol,
-// reaches the line), the one nearest px if several; with InpRevFirstTouch only a line on its first touch,
-// with InpRevOncePerLine never a line already faded.
 bool KLTouched(int s, int lvl, double px, double tol, double &L, int &li, int &lq)
 {
    li = -1; lq = -1; L = 0.0;
@@ -1585,33 +2007,9 @@ bool KLTouched(int s, int lvl, double px, double tol, double &L, int &li, int &l
    return li >= 0;
 }
 
-// Terminal global variables keep the touch count and the faded-line memory across a restart.
-string KLGVName(int s, int i, int q, string f)
-{
-   return "KL" + IntegerToString(MAGIC) + "_" + syms[s] + "_" + klName[i] + "_" + klLineName[q] + "_" + f;
-}
-
-void KLSaveLine(int s, int i, int q)
-{
-   GlobalVariableSet(KLGVName(s, i, q, "N"), tchN[s][i][q]);
-   GlobalVariableSet(KLGVName(s, i, q, "V"), tchV[s][i][q]);
-   GlobalVariableSet(KLGVName(s, i, q, "U"), revUsed[s][i][q] ? 1.0 : 0.0);
-   GlobalVariableSet(KLGVName(s, i, q, "UV"), revUsedV[s][i][q]);
-}
-
-void KLLoadLine(int s, int i, int q)
-{
-   if(!GlobalVariableCheck(KLGVName(s, i, q, "N"))) return;
-   tchN[s][i][q]     = (int)GlobalVariableGet(KLGVName(s, i, q, "N"));
-   tchV[s][i][q]     = GlobalVariableGet(KLGVName(s, i, q, "V"));
-   revUsed[s][i][q]  = GlobalVariableGet(KLGVName(s, i, q, "U")) > 0.5;
-   revUsedV[s][i][q] = GlobalVariableGet(KLGVName(s, i, q, "UV"));
-   tchIn[s][i][q]    = false;
-}
-
-// After a reversal scan: every line faded this minute is used up (all tiers of one event fade together).
 void KLMarkFired(int s)
 {
+   int digits = SymDigits(syms[s]);
    for(int l = 0; l < LEVELS; l++)
    {
       int i = revFiredI[s][l], q = revFiredQ[s][l];
@@ -1620,22 +2018,23 @@ void KLMarkFired(int s)
       double v;
       if(!KLLine(s, i, q, v)) continue;
       if(!revUsed[s][i][q])
-         Print(PCTime() + " | " + syms[s] + " " + klName[i] + " " + klLineName[q] + " " + DoubleToString(v, 2) +
-               " faded once: no more reversals on it until it moves to a new level");
+         Print(PCTime() + " | " + syms[s] + " " + klName[i] + " " + klLineName[q] + " " +
+               DoubleToString(v, digits) + " faded once: no more reversals until it moves to a new level");
       revUsed[s][i][q] = true; revUsedV[s][i][q] = v;
       if(tchN[s][i][q] == 0) { tchN[s][i][q] = 1; tchV[s][i][q] = v; }
       KLSaveLine(s, i, q);
    }
 }
 
-// Count the touches of every key line from the last closed M1 bar (for the first-touch rule), and free
-// a faded line once its value has moved InpRevNewLineATR x ATR(its TF) away (a new line).
+// M3: iterate only active key-level TFs starting from InpKLMinTF
 void KLUpdateTouches(int s)
 {
-   for(int i = 0; i < KLN; i++)
+   int startI = (int)InpKLMinTF;
+   for(int i = startI; i < KLN; i++)
    {
+      int hAtr = KLAtrHandle(s, i);
       double ai[1];
-      if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+      if(hAtr == INVALID_HANDLE || CopyBuffer(hAtr, 0, 1, 1, ai) <= 0 || !ValidPx(ai[0])) continue;
       for(int q = 0; q < 4; q++)
       {
          double v;
@@ -1651,13 +2050,12 @@ void KLUpdateTouches(int s)
 
    if(InpRevTouchMode == REVT_TF_BAR)
    {
-      // A touch is a line-TF candle reaching the line; it ends once a whole candle closes without
-      // touching; a line that moves 0.5 x ATR(its TF) from its first-touch value is a new line.
-      for(int i = 0; i < KLN; i++)
+      for(int i = startI; i < KLN; i++)
       {
          double lo, hi, ai[1]; datetime bar;
+         int hAtr = KLAtrHandle(s, i);
          if(!KLTouchRange(s, i, lo, hi, bar)) continue;
-         if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+         if(hAtr == INVALID_HANDLE || CopyBuffer(hAtr, 0, 1, 1, ai) <= 0 || !ValidPx(ai[0])) continue;
          for(int q = 0; q < 4; q++)
          {
             double v;
@@ -1670,7 +2068,11 @@ void KLUpdateTouches(int s)
             }
             if(bar != tchBar[s][i][q])
             {
-               if(tchBar[s][i][q] != 0 && !tchBarHit[s][i][q]) tchIn[s][i][q] = false;
+               if(tchBar[s][i][q] != 0 && !tchBarHit[s][i][q] && tchIn[s][i][q])
+               {
+                  tchIn[s][i][q] = false;
+                  KLSaveLine(s, i, q);
+               }
                tchBar[s][i][q] = bar; tchBarHit[s][i][q] = false;
             }
             if(lo <= v && hi >= v)
@@ -1687,15 +2089,19 @@ void KLUpdateTouches(int s)
       }
       return;
    }
+
    double a4[1];
-   if(CopyBuffer(klAtr[s][KL_H4], 0, 1, 1, a4) <= 0 || a4[0] <= 0) return;
+   if(CopyBuffer(KLAtrHandle(s, KL_H4), 0, 1, 1, a4) <= 0 || !ValidPx(a4[0])) return;
    MqlRates m1[];
    if(CopyRates(syms[s], PERIOD_M1, 1, 1, m1) != 1) return;
    double bid = SymbolInfoDouble(syms[s], SYMBOL_BID);
-   for(int i = 0; i < KLN; i++)
+   if(!ValidPx(bid)) return;
+
+   for(int i = startI; i < KLN; i++)
    {
+      int hAtr = KLAtrHandle(s, i);
       double ai[1];
-      if(CopyBuffer(klAtr[s][i], 0, 1, 1, ai) <= 0 || ai[0] <= 0) continue;
+      if(hAtr == INVALID_HANDLE || CopyBuffer(hAtr, 0, 1, 1, ai) <= 0 || !ValidPx(ai[0])) continue;
       double rd = InpRevOncePerLine ? InpRevNewLineATR * ai[0] : 0.5 * a4[0];
       for(int q = 0; q < 4; q++)
       {
@@ -1703,10 +2109,10 @@ void KLUpdateTouches(int s)
          if(!KLLine(s, i, q, v)) continue;
          if(tchN[s][i][q] > 0 && !revUsed[s][i][q] && MathAbs(v - tchV[s][i][q]) > rd)
          {
-            tchN[s][i][q] = 0; tchIn[s][i][q] = false;              // the line moved: a new line
+            tchN[s][i][q] = 0; tchIn[s][i][q] = false;
             KLSaveLine(s, i, q);
          }
-         bool nearL = m1[0].low <= v && m1[0].high >= v;                // the M1 bar touched the line
+         bool nearL = m1[0].low <= v && m1[0].high >= v;
          if(nearL && !tchIn[s][i][q])
          {
             tchN[s][i][q]++; tchIn[s][i][q] = true;
@@ -1714,16 +2120,18 @@ void KLUpdateTouches(int s)
             KLSaveLine(s, i, q);
          }
          else if(tchIn[s][i][q] && MathAbs(bid - v) > 0.5 * a4[0])
+         {
             tchIn[s][i][q] = false;
+            KLSaveLine(s, i, q);
+         }
       }
    }
 }
 
-// An H4 line and a D1/W1/MN1 line both within InpKLConfTolATR x ATR(H4) of px.
 bool KLConfluence(int s, double px)
 {
    double a[1];
-   if(CopyBuffer(klAtr[s][KL_H4], 0, 1, 1, a) <= 0 || a[0] <= 0) return false;
+   if(CopyBuffer(KLAtrHandle(s, KL_H4), 0, 1, 1, a) <= 0 || !ValidPx(a[0])) return false;
    double tol = InpKLConfTolATR * a[0];
    bool h4 = false, d1 = false;
    for(int q = 0; q < 4; q++)
@@ -1736,17 +2144,20 @@ bool KLConfluence(int s, double px)
    return h4 && d1;
 }
 
-// Open time of the TF-i bar that holds t.
+// H2: returns 0 when bar history is unavailable
 datetime KLBarOpen(int s, int i, datetime t)
 {
    int sh = iBarShift(syms[s], klTf[i], t);
-   return (sh >= 0) ? iTime(syms[s], klTf[i], sh) : 0;
+   if(sh < 0) return 0;
+   datetime bt = iTime(syms[s], klTf[i], sh);
+   return (bt > 0) ? bt : 0;
 }
 
-// Close time of the forming TF-i bar (MN1: the 1st of next month).
+// H2: guard t0 <= 0 so missing W1/MN1 history never yields a 1970 timestamp that falsely triggers 'late'
 datetime KLBarEnd(int s, int i)
 {
    datetime t0 = iTime(syms[s], klTf[i], 0);
+   if(t0 <= 0) return 0;
    if(klTf[i] != PERIOD_MN1) return t0 + PeriodSeconds(klTf[i]);
    MqlDateTime dt;
    TimeToStruct(t0, dt);
@@ -1755,31 +2166,42 @@ datetime KLBarEnd(int s, int i)
    return StructToTime(dt);
 }
 
-// After a key-level exit at px on line L of TF li, at time t: the H4+D1 hold and the re-entry lock.
+// H2: validate KLBarOpen before activating hold, avoid overwriting stronger HTF lock, persist in GVs
 void KLAfterExit(int s, int lvl, int dir, double px, double L, int li, datetime t)
 {
+   int digits = SymDigits(syms[s]);
    if(InpKLConfHold && KLConfluence(s, px))
    {
-      holdUntil[s] = KLBarOpen(s, KL_H4, t) + PeriodSeconds(PERIOD_H4);
-      string msg = PCTime() + " | " + syms[s] + " H4+D1 key level at " + DoubleToString(px, 2) +
-                   ": no new trend entries until the next H4 bar";
-      Print(msg); SendNotification(msg); Telegram(msg);
+      datetime h4Open = KLBarOpen(s, KL_H4, t);
+      if(h4Open > 0)
+      {
+         holdUntil[s] = h4Open + PeriodSeconds(PERIOD_H4);
+         SaveSymKLState(s);
+         string msg = PCTime() + " | " + syms[s] + " H4+D1 key level at " + DoubleToString(px, digits) +
+                      ": no new trend entries until the next H4 bar";
+         NotifyAll(msg);
+      }
    }
    if(InpKLReentry != KLRE_NONE)
    {
+      int newLi = (InpKLBreachLevelTF && li >= 0) ? li : (int)MathMax(0, lvl - 1);
+      // Do not overwrite an active same-direction lock from a strictly higher TF
+      if(lockDir[s] == dir && lockLi[s] > newLi) return;
+      datetime lb = KLBarOpen(s, newLi, t);
+      if(lb <= 0) return;
       lockDir[s]  = dir;
       lockTier[s] = lvl;
       lockLine[s] = L;
-      lockLi[s]   = (InpKLBreachLevelTF && li >= 0) ? li : (int)MathMax(0, lvl - 1);
-      lockBar[s]  = KLBarOpen(s, lockLi[s], t);
+      lockLi[s]   = newLi;
+      lockBar[s]  = lb;
+      SaveSymKLState(s);
       Print(PCTime() + " | " + syms[s] + " re-entry " + (dir == 1 ? "long" : "short") + " locked at " +
-            DoubleToString(L, 2) + " until a " + klName[lockLi[s]] + " close beyond it" +
+            DoubleToString(L, digits) + " until a " + klName[lockLi[s]] + " close beyond it" +
             (InpKLReentry == KLRE_EITHER ? " or a " + tfName[lvl + 1] + " realign" :
              InpKLReentry == KLRE_REALIGN ? " (realign mode)" : ""));
    }
 }
 
-// Release the re-entry lock once its condition is met (checked every closed M1 bar).
 void KLReleaseLock(int s)
 {
    if(lockDir[s] == 0) return;
@@ -1789,8 +2211,11 @@ void KLReleaseLock(int s)
    if(!rel && (InpKLReentry == KLRE_BREACH || InpKLReentry == KLRE_EITHER))
    {
       int i = lockLi[s];
+      if(i < 0 || i >= KLN) { lockDir[s] = 0; SaveSymKLState(s); return; }
+      int hAtr = KLAtrHandle(s, i);
       double a[1];
-      if(iTime(syms[s], klTf[i], 1) >= lockBar[s] && CopyBuffer(klAtr[s][i], 0, 1, 1, a) > 0 &&
+      datetime bt1 = iTime(syms[s], klTf[i], 1);
+      if(bt1 >= lockBar[s] && hAtr != INVALID_HANDLE && CopyBuffer(hAtr, 0, 1, 1, a) > 0 && ValidPx(a[0]) &&
          (iClose(syms[s], klTf[i], 1) - lockLine[s]) * lockDir[s] > InpKLBreachBufATR * a[0])
          rel = true;
    }
@@ -1798,86 +2223,10 @@ void KLReleaseLock(int s)
    {
       Print(PCTime() + " | " + syms[s] + " re-entry lock released");
       lockDir[s] = 0;
+      SaveSymKLState(s);
    }
 }
 
-bool SetTP(int s, int lvl, ulong ticket, double sl, double tp)
-{
-   if(trade.PositionModify(ticket, sl, tp)) return true;
-   Print(PCTime() + " | " + syms[s] + " " + tfName[lvl + 1] + " key-level TP modify failed, retcode " +
-         IntegerToString(trade.ResultRetcode()));
-   return false;
-}
-
-// Per closed M1 bar for an open trend level: refresh the broker TP, take a touch at market,
-// or hold a late-candle touch until the line's bar closes.
-void ManageKeyLevel(int s, int l)
-{
-   int dir = state[s][l];
-   if(dir == 0) return;
-   ulong ticket;
-   if(!LevelTicket(s, l, ticket)) return;
-   double   slCur  = PositionGetDouble(POSITION_SL);
-   double   tpCur  = PositionGetDouble(POSITION_TP);
-   datetime opened = (datetime)PositionGetInteger(POSITION_TIME);
-   string sym   = syms[s];
-   double bid   = SymbolInfoDouble(sym, SYMBOL_BID);
-   double ask   = SymbolInfoDouble(sym, SYMBOL_ASK);
-   double px    = (dir == 1) ? bid : ask;
-   double point = SymbolInfoDouble(sym, SYMBOL_POINT);
-   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
-   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-
-   if(pendBar[s][l] != 0)                     // late-candle hold in progress
-   {
-      int li = pendLi[s][l];
-      if(iTime(sym, klTf[li], 0) != pendBar[s][l])
-      {
-         double L = pendLine[s][l];
-         if(ExitLevel(s, l, "key level " + klName[li] + ", held to its candle close"))
-            KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
-         return;
-      }
-      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
-      return;
-   }
-
-   double L; int li;
-   if(klFloor[s][l] == 0.0 || !KLNext(s, l, dir, klFloor[s][l], L, li))
-   {
-      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
-      return;
-   }
-   bool late    = InpKLLateMin > 0 && KLBarEnd(s, li) - TimeCurrent() <= InpKLLateMin * 60;
-   bool touched = (px - L) * dir >= 0;
-   if(late && !touched)
-   {
-      MqlRates m1[];
-      if(CopyRates(sym, PERIOD_M1, 1, 1, m1) == 1 && m1[0].time >= opened)
-         touched = (dir == 1) ? (m1[0].high >= L) : (m1[0].low + (ask - bid) <= L);
-   }
-   if(touched && late)
-   {
-      pendBar[s][l] = iTime(sym, klTf[li], 0); pendLi[s][l] = li; pendLine[s][l] = L;
-      string msg = PCTime() + " | " + sym + " " + tfName[l + 1] + " touched the " + klName[li] +
-                   " key level in its last " + IntegerToString(InpKLLateMin) + " min: holding to the candle close";
-      Print(msg); SendNotification(msg); Telegram(msg);
-      if(tpCur != 0.0) SetTP(s, l, ticket, slCur, 0.0);
-      return;
-   }
-   if(touched)
-   {
-      if(ExitLevel(s, l, "HTF key level " + klName[li]))
-         KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
-      return;
-   }
-   tpLine[s][l] = L; tpLi[s][l] = li;
-   double want = late ? 0.0 : NormalizeDouble(L, digits);
-   if(want != 0.0 && !((dir == 1) ? want > bid + minDist : want < ask - minDist)) want = 0.0;
-   if(MathAbs(want - tpCur) >= point) SetTP(s, l, ticket, slCur, want);
-}
-
-// A level that the sync found closed by the broker: was it the key-level TP?
 void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
 {
    if(pid == 0 || !HistorySelectByPosition(pid)) return;
@@ -1889,116 +2238,450 @@ void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
       {
          double px = HistoryDealGetDouble(d, DEAL_PRICE);
          string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] + " (key-level TP " +
-                      (li >= 0 ? klName[li] : "?") + " @ " + DoubleToString(px, 2) + ")";
-         Print(msg); SendNotification(msg); Telegram(msg);
-         KLAfterExit(s, l, dir, px, line > 0 ? line : px, li, (datetime)HistoryDealGetInteger(d, DEAL_TIME));
+                      (li >= 0 ? klName[li] : "?") + " @ " + DoubleToString(px, SymDigits(syms[s])) + ")";
+         NotifyAll(msg);
+         KLAfterExit(s, l, dir, px, line > 0.0 ? line : px, li, (datetime)HistoryDealGetInteger(d, DEAL_TIME));
       }
       return;
    }
 }
 
-//==============================================================
-// §75 Reversal trades (off by default)
-//==============================================================
+//==================================================================
+// 12. UNIFIED PROFIT PROTECTION + KEY-LEVEL TP (H2, H3, H5, M5)
+//==================================================================
 
-bool RevTicket(int s, int lvl, ulong &ticket)
+// Computes desired key-level TP and handles market/late-candle exits; sets wantTP (or -1.0 = no change).
+// Returns true if the level was closed (caller stops managing it).
+bool EvaluateKeyLevel(int s, int l, datetime opened, double &wantTP)
 {
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   wantTP = -1.0;
+   if(!InpKLTP) return false;
+
+   int    dir    = state[s][l];
+   string sym    = syms[s];
+   double bid    = SymbolInfoDouble(sym, SYMBOL_BID);
+   double ask    = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(!ValidPx(bid) || !ValidPx(ask)) return false;
+   double px     = (dir == 1) ? bid : ask;
+   double point  = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist= SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits = SymDigits(sym);
+
+   if(pendBar[s][l] != 0)
    {
-      ticket = PositionGetTicket(i);
-      if(!PositionSelectByTicket(ticket)) continue;
-      if(PositionGetString(POSITION_SYMBOL) != syms[s]) continue;
-      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
-      string comm = PositionGetString(POSITION_COMMENT);
-      if(comm == RevComment(lvl, 1) || comm == RevComment(lvl, -1)) return true;
+      int li = pendLi[s][l];
+      if(li < 0 || li >= KLN) { pendBar[s][l] = 0; SaveTierKLState(s, l); return false; }
+      datetime curBar = iTime(sym, klTf[li], 0);
+      if(curBar > 0 && curBar != pendBar[s][l])
+      {
+         double L = pendLine[s][l];
+         if(ExitLevel(s, l, "key level " + klName[li] + ", held to its candle close"))
+         {
+            KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
+            return true;
+         }
+         return false;
+      }
+      wantTP = 0.0;
+      return false;
    }
+
+   double L; int li;
+   if(klFloor[s][l] == 0.0 || !KLNext(s, l, dir, klFloor[s][l], L, li))
+   {
+      wantTP = 0.0;
+      return false;
+   }
+
+   // H2: barEnd == 0 means HTF time unavailable -> never falsely assume late or strip broker TP
+   datetime barEnd = KLBarEnd(s, li);
+   bool late       = (InpKLLateMin > 0 && barEnd > 0 && barEnd - TimeCurrent() <= InpKLLateMin * 60);
+   bool touched    = (px - L) * dir >= 0.0;
+   if(late && !touched)
+   {
+      MqlRates m1[];
+      if(CopyRates(sym, PERIOD_M1, 1, 1, m1) == 1 && m1[0].time >= opened)
+         touched = (dir == 1) ? (m1[0].high >= L) : (m1[0].low + (ask - bid) <= L);
+   }
+
+   if(touched && late)
+   {
+      datetime curBar = iTime(sym, klTf[li], 0);
+      if(curBar > 0)
+      {
+         pendBar[s][l] = curBar; pendLi[s][l] = li; pendLine[s][l] = L;
+         SaveTierKLState(s, l);
+         string msg = PCTime() + " | " + sym + " " + tfName[l + 1] + " touched the " + klName[li] +
+                      " key level in its last " + IntegerToString(InpKLLateMin) + " min: holding to candle close";
+         NotifyAll(msg);
+         wantTP = 0.0;
+         return false;
+      }
+      // If curBar == 0, fall through to normal market exit rather than spamming hold messages
+   }
+
+   if(touched)
+   {
+      if(ExitLevel(s, l, "HTF key level " + klName[li]))
+      {
+         KLAfterExit(s, l, dir, px, L, li, TimeCurrent());
+         return true;
+      }
+      return false;
+   }
+
+   if(tpLine[s][l] != L || tpLi[s][l] != li)
+   {
+      tpLine[s][l] = L; tpLi[s][l] = li;
+      SaveTierKLState(s, l);
+   }
+
+   double tpCandidate = late ? 0.0 : NormalizeDouble(L, digits);
+   if(tpCandidate != 0.0 && !((dir == 1) ? tpCandidate > bid + minDist : tpCandidate < ask - minDist))
+      tpCandidate = 0.0;
+   wantTP = tpCandidate;
    return false;
 }
 
-// Every open reversal takes profit at the kijun of the LOWEST tier with one open; a kijun at or
-// past the price closes them at market.
-void ManageReversals(int s)
+// M5: unified SL (disaster / BE / chandelier) + key-level TP modification across ALL tickets of (s, l)
+void ManageLevelProtectionAndTP(int s, int l, bool &exitedOut)
 {
-   int lo = -1;
-   for(int l = 0; l < LEVELS; l++)
-      if(revState[s][l] != 0) { lo = l; break; }
-   if(lo < 0) return;
-   double kj[1];
-   if(CopyBuffer(ich[s][lo + 1], 1, 1, 1, kj) <= 0 || kj[0] <= 0) return;
-   string sym = syms[s];
-   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
-   double point = SymbolInfoDouble(sym, SYMBOL_POINT);
-   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
-   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-   for(int l = 0; l < LEVELS; l++)
-   {
-      int dir = revState[s][l];
-      if(dir == 0) continue;
-      ulong ticket;
-      if(!RevTicket(s, l, ticket)) continue;
-      double px = (dir == 1) ? bid : ask;
-      if((px - kj[0]) * dir >= 0)
-      {
-         if(trade.PositionClose(ticket))
-         {
-            revState[s][l] = 0;
-            string msg = PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (at the " + tfName[lo + 1] + " kijun)";
-            Print(msg); SendNotification(msg); Telegram(msg);
-         }
-         continue;
-      }
-      double tp = NormalizeDouble(kj[0], digits);
-      bool ok = (dir == 1) ? tp > bid + minDist : tp < ask - minDist;
-      if(ok && MathAbs(tp - PositionGetDouble(POSITION_TP)) >= point)
-         trade.PositionModify(ticket, PositionGetDouble(POSITION_SL), tp);
-   }
-}
+   exitedOut = false;
+   int dir = state[s][l];
+   if(dir == 0) return;
 
-// Tier lvl signalled dir with every gate passed: if the price sits at a key line of a TF above
-// the tier, open the opposite trade (lots as the trend trade's risk rule).
-bool TryReversal(int s, int lvl, int dir)
-{
    string sym = syms[s];
+   bool isLong = (dir == 1);
+
    double a[1];
-   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || a[0] <= 0) return false;
-   double ra  = a[0];
-   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
-   double L; int li, lq;
-   if(!KLTouched(s, lvl, (dir == 1) ? ask : bid, InpRevTolATR * ra, L, li, lq)) return false;
-   double kj[1];
-   if(CopyBuffer(ich[s][lvl + 1], 1, 1, 1, kj) <= 0 || kj[0] <= 0) return false;
-   int    r  = -dir;
-   double rp = (r == 1) ? ask : bid;
-   double rs = (r == 1) ? MathMin(L, bid) - InpRevStopATR * ra : MathMax(L, ask) + InpRevStopATR * ra;
-   double sd = (rp - rs) * r, gain = (kj[0] - rp) * r;
-   if(sd <= 0 || gain <= 0 || gain < InpRevMinRR * sd) return false;
+   bool hasAtr = (CopyBuffer(atr[s][l], 0, 1, 1, a) > 0 && ValidPx(a[0]));
+   double atrVal = hasAtr ? a[0] : 0.0;
+
+   // Update peak (H5: M1 bars since entry when InpPeakSinceEntry is on)
+   if(InpPeakSinceEntry)
+   {
+      FoldM1PeaksSinceEntry(s, l, peakFrom[s][l]);
+   }
+   else
+   {
+      MqlRates tfx[];
+      if(CopyRates(sym, tfs[l + 1], 0, 1, tfx) > 0)
+      {
+         ArraySetAsSeries(tfx, true);
+         if(isLong) { if(tfx[0].high > peakHigh[s][l]) peakHigh[s][l] = tfx[0].high; }
+         else       { if(tfx[0].low  < peakLow[s][l])  peakLow[s][l]  = tfx[0].low;  }
+      }
+   }
+
+   // Find earliest open time of this tier's position(s) for key-level touch check
+   datetime opened = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong tk = PositionGetTicket(i);
+      if(!PositionSelectByTicket(tk)) continue;
+      if(PositionGetString(POSITION_SYMBOL) == sym &&
+         (int)PositionGetInteger(POSITION_MAGIC) == MAGIC &&
+         LevelFromComment(PositionGetString(POSITION_COMMENT)) == l)
+      {
+         opened = (datetime)PositionGetInteger(POSITION_TIME);
+         break;
+      }
+   }
+   if(opened == 0) return;
+
+   double wantTP = -1.0;
+   if(EvaluateKeyLevel(s, l, opened, wantTP))
+   {
+      exitedOut = true;
+      return;
+   }
 
    double point   = SymbolInfoDouble(sym, SYMBOL_POINT);
    double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
-   int    digits  = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   int    digits  = SymDigits(sym);
+   double bid     = SymbolInfoDouble(sym, SYMBOL_BID);
+   double ask     = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(!ValidPx(bid) || !ValidPx(ask)) return;
+
+   // Iterate EVERY matching ticket for (s, l) and apply at most ONE PositionModify per ticket
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(!PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL) != sym) continue;
+      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+      if(LevelFromComment(PositionGetString(POSITION_COMMENT)) != l) continue;
+
+      double slCur  = PositionGetDouble(POSITION_SL);
+      double tpCur  = PositionGetDouble(POSITION_TP);
+      double slNext = slCur;
+      bool   beTrig = false;
+
+      if(hasAtr)
+      {
+         // R3 + H3: self-heal missing disaster stop, or close at market if already breached
+         if(InpDisasterStopEnabled && slNext == 0.0)
+         {
+            double dSl = NormalizeDouble(isLong ? entryPrice[s][l] - InpDisasterATRMult * atrVal
+                                                : entryPrice[s][l] + InpDisasterATRMult * atrVal,
+                                         digits);
+            bool breached = isLong ? (bid <= dSl) : (ask >= dSl);
+            if(InpDisasterBreachClose && breached)
+            {
+               if(ExitLevel(s, l, "disaster level breached with no SL"))
+                  exitedOut = true;
+               return;
+            }
+            bool okD = isLong ? (dSl > 0.0 && dSl < bid - minDist)
+                              : (dSl > 0.0 && dSl > ask + minDist);
+            if(okD) slNext = dSl;
+         }
+
+         // Break-even (H3: handles slCur == 0.0 for shorts when InpShortStopFix = true)
+         double beATR = (l >= 3) ? InpBEProfitH1H4 : InpBEProfitATR;
+         if(!beMoved[s][l])
+         {
+            bool armedBE = isLong ? (bid >= entryPrice[s][l] + beATR * atrVal)
+                                  : (ask <= entryPrice[s][l] - beATR * atrVal);
+            if(armedBE)
+            {
+               double slBE = NormalizeDouble(isLong ? entryPrice[s][l] + InpBECoverPoints * point
+                                                    : entryPrice[s][l] - InpBECoverPoints * point,
+                                             digits);
+               bool tighter = isLong ? (slBE > slNext + point && slBE < bid - minDist)
+                                     : (((InpShortStopFix && slNext == 0.0) || slBE < slNext - point) &&
+                                        slBE > ask + minDist);
+               if(tighter) { slNext = slBE; beTrig = true; }
+            }
+         }
+
+         // Chandelier trail (H3: handles slCur == 0.0 for shorts)
+         double armATR = (l >= 3) ? InpTrailActivateATR : InpSpikeLockATR;
+         bool armedTr  = isLong ? (bid >= entryPrice[s][l] + armATR * atrVal)
+                                : (ask <= entryPrice[s][l] - armATR * atrVal);
+         if(armedTr)
+         {
+            double slTr = NormalizeDouble(isLong ? peakHigh[s][l] - InpTrailATR * atrVal
+                                                 : peakLow[s][l]  + InpTrailATR * atrVal,
+                                          digits);
+            bool tighter = isLong
+               ? (slTr > slNext + point && slTr < bid - minDist && slTr - slNext >= 0.3 * atrVal)
+               : (slTr > ask + minDist &&
+                  ((InpShortStopFix && slNext == 0.0) ||
+                   (slTr < slNext - point && slNext - slTr >= 0.3 * atrVal)));
+            if(tighter) slNext = slTr;
+         }
+      }
+
+      double tpNext = (wantTP >= 0.0) ? wantTP : tpCur;
+      bool slChanged = MathAbs(slNext - slCur) >= point;
+      bool tpChanged = MathAbs(tpNext - tpCur) >= point;
+
+      if(slChanged || tpChanged)
+      {
+         if(trade.PositionModify(ticket, slNext, tpNext))
+         {
+            if(beTrig) beMoved[s][l] = true;
+         }
+         else
+         {
+            Print(PCTime() + " | " + sym + " " + tfName[l + 1] + " SL/TP modify failed (ticket #" +
+                  IntegerToString((long)ticket) + "), retcode " + IntegerToString(trade.ResultRetcode()));
+         }
+      }
+   }
+}
+
+//==================================================================
+// 13. §75 REVERSAL MANAGEMENT (C1, C3, C4, H2)
+//==================================================================
+
+bool HasAnyTrendPosition(int s)
+{
+   for(int l = 0; l < LEVELS; l++)
+      if(state[s][l] != 0) return true;
+   return false;
+}
+
+bool HasAnyRevPosition(int s)
+{
+   for(int l = 0; l < LEVELS; l++)
+      if(revState[s][l] != 0) return true;
+   return false;
+}
+
+bool HasOpposingRevPosition(int s, int revDir)
+{
+   for(int l = 0; l < LEVELS; l++)
+      if(revState[s][l] != 0 && revState[s][l] != revDir) return true;
+   return false;
+}
+
+// H2 + C3 + C4: per-direction lowest-tier kijun TP, filling mode set before close, failures logged
+void ManageReversals(int s)
+{
+   string sym     = syms[s];
+   double bid     = SymbolInfoDouble(sym, SYMBOL_BID);
+   double ask     = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(!ValidPx(bid) || !ValidPx(ask)) return;
+   double point   = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits  = SymDigits(sym);
+
+   // Process buys (dir = 1) and sells (dir = -1) with their own lowest active reversal tier's kijun
+   int dirs[2] = { 1, -1 };
+   for(int d = 0; d < 2; d++)
+   {
+      int targetDir = dirs[d];
+      int lo = -1;
+      for(int l = 0; l < LEVELS; l++)
+         if(revState[s][l] == targetDir) { lo = l; break; }
+      if(lo < 0) continue;
+
+      double kj[1];
+      if(CopyBuffer(ich[s][lo + 1], 1, 1, 1, kj) <= 0 || !ValidPx(kj[0])) continue;
+
+      for(int i = PositionsTotal() - 1; i >= 0; i--)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(!PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != sym) continue;
+         if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+         int rl = RevFromComment(PositionGetString(POSITION_COMMENT));
+         if(rl < 0) continue;
+         int posDir = ((int)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
+         if(posDir != targetDir) continue;
+
+         double px = (posDir == 1) ? bid : ask;
+         if((px - kj[0]) * posDir >= 0.0)
+         {
+            trade.SetTypeFillingBySymbol(sym);
+            if(trade.PositionClose(ticket) && OrderFilledOK(trade.ResultRetcode()))
+            {
+               revState[s][rl] = 0;
+               string msg = PCTime() + " | Close " + sym + " reversal " + tfName[rl + 1] +
+                            " (at the " + tfName[lo + 1] + " kijun)";
+               NotifyAll(msg);
+            }
+            else
+            {
+               Print(PCTime() + " | " + sym + " reversal " + tfName[rl + 1] +
+                     " close failed (ticket #" + IntegerToString((long)ticket) +
+                     "), retcode " + IntegerToString(trade.ResultRetcode()));
+            }
+            continue;
+         }
+
+         double tp = NormalizeDouble(kj[0], digits);
+         bool ok   = (posDir == 1) ? (tp > bid + minDist) : (tp < ask - minDist);
+         if(ok && MathAbs(tp - PositionGetDouble(POSITION_TP)) >= point)
+         {
+            if(!trade.PositionModify(ticket, PositionGetDouble(POSITION_SL), tp))
+               Print(PCTime() + " | " + sym + " reversal " + tfName[rl + 1] +
+                     " TP modify failed, retcode " + IntegerToString(trade.ResultRetcode()));
+         }
+      }
+   }
+}
+
+void CloseAllReversals(int s, string reason)
+{
+   string sym = syms[s];
+   trade.SetTypeFillingBySymbol(sym);
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(!PositionSelectByTicket(ticket)) continue;
+      if(PositionGetString(POSITION_SYMBOL) != sym) continue;
+      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+      int l = RevFromComment(PositionGetString(POSITION_COMMENT));
+      if(l < 0) continue;
+
+      if(trade.PositionClose(ticket) && OrderFilledOK(trade.ResultRetcode()))
+      {
+         revState[s][l] = 0;
+         NotifyAll(PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (" + reason + ")");
+      }
+      else
+         Print(PCTime() + " | " + sym + " reversal " + tfName[l + 1] + " close (" + reason +
+               ") failed, retcode " + IntegerToString(trade.ResultRetcode()));
+   }
+}
+
+bool TryReversal(int s, int lvl, int dir)
+{
+   int r = -dir;
+   // C1: isolate reversals from conflicting trend / opposite reversal positions
+   if(InpRevNoConflict && (HasAnyTrendPosition(s) || HasOpposingRevPosition(s, r)))
+      return false;
+
+   string sym = syms[s];
+   double a[1];
+   if(CopyBuffer(atr[s][lvl], 0, 1, 1, a) <= 0 || !ValidPx(a[0])) return false;
+   double ra  = a[0];
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(!ValidPx(bid) || !ValidPx(ask)) return false;
+
+   double L; int li, lq;
+   if(!KLTouched(s, lvl, (dir == 1) ? ask : bid, InpRevTolATR * ra, L, li, lq)) return false;
+
+   double kj[1];
+   if(CopyBuffer(ich[s][lvl + 1], 1, 1, 1, kj) <= 0 || !ValidPx(kj[0])) return false;
+
+   double rp   = (r == 1) ? ask : bid;
+   double rs   = (r == 1) ? MathMin(L, bid) - InpRevStopATR * ra : MathMax(L, ask) + InpRevStopATR * ra;
+   double sd   = (rp - rs) * r;
+   double gain = (kj[0] - rp) * r;
+   if(sd <= 0.0 || gain <= 0.0 || gain < InpRevMinRR * sd) return false;
+
+   double point   = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double minDist = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
+   int    digits  = SymDigits(sym);
    rs = NormalizeDouble(rs, digits);
    double tp = NormalizeDouble(kj[0], digits);
-   if(!((r == 1) ? rs < bid - minDist : rs > ask + minDist)) return false;
-   if(!((r == 1) ? tp > bid + minDist : tp < ask - minDist)) tp = 0.0;
+   if(!((r == 1) ? (rs > 0.0 && rs < bid - minDist) : (rs > ask + minDist))) return false;
+   if(!((r == 1) ? (tp > bid + minDist) : (tp < ask - minDist))) tp = 0.0;
 
-   double lots = RiskLots(s, lvl) * InpRevLotMult;
-   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP), lotMin = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
-   if(lotStep > 0) lots = MathFloor(lots / lotStep) * lotStep;
-   lots = MathMax(lotMin, lots);
-   CapLotsToMargin(sym, (r == 1), lots);
+   string why = "";
+   double baseLots = RiskLots(s, lvl, dir, why);
+   if(baseLots <= 0.0) { LogSkipOnce(s, lvl, "reversal: " + why); return false; }
+
+   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   double lotMin  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   double lots    = FloorToStep(baseLots * InpRevLotMult, lotStep);
+   lots           = MathMax(lotMin, lots);
+
+   // Enforce open-risk cap against the reversal's own stop distance
+   if(InpMaxOpenRiskPct > 0.0)
+   {
+      double equity    = AccountInfoDouble(ACCOUNT_EQUITY);
+      double perLot    = MoneyPerLot(sym, sd);
+      double room      = equity * (InpMaxOpenRiskPct / 100.0) - OpenRiskMoney(s, lvl, true);
+      double maxLots   = (perLot > 0.0 && room > 0.0) ? FloorToStep(room / perLot, lotStep) : 0.0;
+      if(maxLots < lotMin) { LogSkipOnce(s, lvl, "reversal blocked by open-risk cap"); return false; }
+      if(lots > maxLots) lots = maxLots;
+   }
+
+   if(!CapLotsToMargin(sym, (r == 1), lots))
+   {
+      LogSkipOnce(s, lvl, "reversal skipped: insufficient free margin for min lot");
+      return false;
+   }
 
    trade.SetTypeFillingBySymbol(sym);
-   bool ok = (r == 1) ? trade.Buy(lots, sym, rp, rs, tp, RevComment(lvl, r))
-                      : trade.Sell(lots, sym, rp, rs, tp, RevComment(lvl, r));
+   bool sent = (r == 1) ? trade.Buy(lots, sym, rp, rs, tp, RevComment(lvl, r))
+                        : trade.Sell(lots, sym, rp, rs, tp, RevComment(lvl, r));
+   bool ok   = sent && OrderFilledOK(trade.ResultRetcode());
    if(ok)
    {
-      revState[s][lvl] = r;
-      revFiredI[s][lvl] = li; revFiredQ[s][lvl] = lq;
+      revState[s][lvl]  = r;
+      revFiredI[s][lvl] = li;
+      revFiredQ[s][lvl] = lq;
       string msg = PCTime() + " | " + (r == 1 ? "Buy" : "Sell") + " " + sym + " reversal " + tfName[lvl + 1] +
-                   " @ " + DoubleToString(lots, 2) + " (" + tfName[lvl + 1] + " " + (dir == 1 ? "buy" : "sell") +
-                   " signal at the first touch of the " + klName[li] + " " + klLineName[lq] + " " +
-                   DoubleToString(L, 2) + ")";
-      Print(msg); SendNotification(msg); Telegram(msg);
+                   " @ " + DoubleToString(lots, VolumeDigits(lotStep)) + " (" + tfName[lvl + 1] + " " +
+                   (dir == 1 ? "buy" : "sell") + " faded at " + klName[li] + " " + klLineName[lq] + " " +
+                   DoubleToString(L, digits) + ")";
+      NotifyAll(msg);
    }
    else
    {
@@ -2009,33 +2692,194 @@ bool TryReversal(int s, int lvl, int dir)
    return ok;
 }
 
-//==============================================================
-// Main Loop
-//==============================================================
+//==================================================================
+// 14. LIFECYCLE: OnInit / OnDeinit / OnTick
+//==================================================================
+
+int OnInit()
+{
+   // Reset scalar runtime state cleanly across consecutive MT5 Strategy Tester / optimization passes
+   dayStartEq         = 0.0;
+   dayKey             = -1;
+   weekStartEq        = 0.0;
+   weekKey            = -1;
+   equityHWM          = 0.0;
+   profitFloorLocked  = false;
+   tierAnnounced      = 0;
+   milestonesCount    = ParseMilestones(InpWithdrawMilestones);
+   lastMilestoneHit   = 0.0;
+   lastBalDealTime    = 0;
+   guardPushed        = "";
+   lastHeartbeatTime  = 0;
+   unknownLoggedCount = 0;
+   tgConsecFails      = 0;
+   tgBackoffUntil     = 0;
+
+   // Restore or clear persistent profit-floor lock, milestone state, and withdrawal cursor on live restarts
+   if(!InTester())
+   {
+      string pfGv = GVPrefix() + "PFLOCK";
+      string msGv = GVPrefix() + "MSTONE";
+      string btGv = GVPrefix() + "BAL_T";
+      if(InpResetProfitLock)
+      {
+         GlobalVariableDel(pfGv);
+         GlobalVariableDel(msGv);
+      }
+      else
+      {
+         if(GlobalVariableCheck(pfGv) && GlobalVariableGet(pfGv) > 0.5)
+            profitFloorLocked = true;
+         if(GlobalVariableCheck(msGv))
+            lastMilestoneHit = GlobalVariableGet(msGv);
+      }
+      if(GlobalVariableCheck(btGv))
+         lastBalDealTime = (datetime)MathRound(GlobalVariableGet(btGv));
+      else
+         lastBalDealTime = TimeCurrent();
+   }
+
+   // M1: initialize EVERY handle slot to INVALID_HANDLE before any allocation
+   for(int s = 0; s < MAX_SYMS; s++)
+   {
+      ichD1[s] = INVALID_HANDLE;
+      klIchW1[s] = INVALID_HANDLE; klIchMN1[s] = INVALID_HANDLE;
+      klAtrD1[s] = INVALID_HANDLE; klAtrW1[s]  = INVALID_HANDLE; klAtrMN1[s] = INVALID_HANDLE;
+      for(int t = 0; t < TFS; t++)    ich[s][t] = INVALID_HANDLE;
+      for(int l = 0; l < LEVELS; l++) atr[s][l] = INVALID_HANDLE;
+   }
+
+   symsCount = ParseSymbols(Symbols);
+   if(symsCount <= 0)
+   {
+      Print("OnInit failed: no valid symbols in \"", Symbols, "\"");
+      return(INIT_FAILED);
+   }
+
+   bool needKL    = InpKLTP || InpRevEnabled;
+   bool needD1Atr = needKL || InpHTFD1Tenkan || InpHTFD1Cloud;
+   for(int s = 0; s < symsCount; s++)
+   {
+      lastM1bar[s]         = 0;
+      symBlockedUnknown[s] = false;
+      lastEnvLogBar[s]     = 0;
+      lastEnvLogMsg[s]     = "";
+      holdUntil[s] = 0; lockDir[s] = 0; lockTier[s] = 0; lockLine[s] = 0.0; lockLi[s] = 0; lockBar[s] = 0;
+
+      for(int l = 0; l < LEVELS; l++)
+      {
+         state[s][l]          = 0;
+         entryPrice[s][l]     = 0.0;
+         peakHigh[s][l]       = 0.0;
+         peakLow[s][l]        = 0.0;
+         peakRebuilt[s][l]    = false;
+         peakFrom[s][l]       = 0;
+         beMoved[s][l]        = false;
+         exitNotified[s][l]   = false;
+         revState[s][l]       = 0;
+         revFiredI[s][l]      = -1;
+         revFiredQ[s][l]      = -1;
+         lastSkipLogBar[s][l] = 0;
+         lastSkipLogMsg[s][l] = "";
+         htfLogBar[s][l][0]   = 0;
+         htfLogBar[s][l][1]   = 0;
+         ResetKLMemory(s, l, false);
+      }
+
+      for(int t = 0; t < TFS; t++)
+      {
+         ich[s][t] = iIchimoku(syms[s], tfs[t], Tenkan, Kijun, SenkouB);
+         if(ich[s][t] == INVALID_HANDLE) return(INIT_FAILED);
+      }
+
+      ichD1[s] = iIchimoku(syms[s], PERIOD_D1, Tenkan, Kijun, SenkouB);
+      if(ichD1[s] == INVALID_HANDLE) return(INIT_FAILED);
+
+      for(int l = 0; l < LEVELS; l++)
+      {
+         atr[s][l] = iATR(syms[s], tfs[l + 1], InpATRPeriod);
+         if(atr[s][l] == INVALID_HANDLE) return(INIT_FAILED);
+      }
+
+      if(needD1Atr)
+      {
+         klAtrD1[s] = iATR(syms[s], PERIOD_D1, InpATRPeriod);
+         if(klAtrD1[s] == INVALID_HANDLE) return(INIT_FAILED);
+      }
+
+      // M1: allocate ONLY non-duplicate KL handles (W1/MN1 Ichimoku + W1/MN1 ATR) when §75 is enabled
+      if(needKL)
+      {
+         klIchW1[s]  = iIchimoku(syms[s], PERIOD_W1,  Tenkan, Kijun, SenkouB);
+         klIchMN1[s] = iIchimoku(syms[s], PERIOD_MN1, Tenkan, Kijun, SenkouB);
+         klAtrW1[s]  = iATR(syms[s], PERIOD_W1,  InpATRPeriod);
+         klAtrMN1[s] = iATR(syms[s], PERIOD_MN1, InpATRPeriod);
+         if(klIchW1[s] == INVALID_HANDLE || klIchMN1[s] == INVALID_HANDLE ||
+            klAtrW1[s] == INVALID_HANDLE || klAtrMN1[s] == INVALID_HANDLE)
+            return(INIT_FAILED);
+
+         LoadSymKLState(s);
+         for(int i = 0; i < KLN; i++)
+         {
+            klFormBar[s][i] = 0; klFormHi[s][i] = 0.0; klFormLo[s][i] = 0.0;
+            for(int q = 0; q < 4; q++)
+            {
+               tchN[s][i][q] = 0; tchV[s][i][q] = 0.0; tchIn[s][i][q] = false;
+               tchBar[s][i][q] = 0; tchBarHit[s][i][q] = false;
+               revUsed[s][i][q] = false; revUsedV[s][i][q] = 0.0;
+               if(i >= (int)InpKLMinTF) KLLoadLine(s, i, q);
+            }
+         }
+      }
+   }
+
+   // C1: warn explicitly if running multi-position settings on a netting account
+   long marginMode = AccountInfoInteger(ACCOUNT_MARGIN_MODE);
+   if(marginMode == ACCOUNT_MARGIN_MODE_RETAIL_NETTING && (!InpOnePosition || (InpRevEnabled && !InpRevNoConflict)))
+      Print(PCTime() + " | WARNING: account is NETTING mode — keep InpOnePosition=true and InpRevNoConflict=true");
+
+   trade.SetDeviationInPoints(Slippage);
+   trade.SetExpertMagicNumber(MAGIC);
+   LoadTelegramConfig();
+   SyncStateFromPositions();
+   RefreshAccountGuards();
+   WriteHeartbeat(true);
+   Telegram(PCTime() + " | Ichimoku VPS EA (2026-12-10 §87 hardened) started on " + Symbols +
+            " (magic " + IntegerToString(MAGIC) + ")");
+   return(INIT_SUCCEEDED);
+}
+
+void OnDeinit(const int reason)
+{
+   for(int s = 0; s < symsCount; s++)
+   {
+      for(int t = 0; t < TFS; t++)
+         if(ich[s][t] != INVALID_HANDLE) { IndicatorRelease(ich[s][t]); ich[s][t] = INVALID_HANDLE; }
+      if(ichD1[s] != INVALID_HANDLE)    { IndicatorRelease(ichD1[s]);    ichD1[s]    = INVALID_HANDLE; }
+      for(int l = 0; l < LEVELS; l++)
+         if(atr[s][l] != INVALID_HANDLE) { IndicatorRelease(atr[s][l]); atr[s][l] = INVALID_HANDLE; }
+      if(klIchW1[s] != INVALID_HANDLE)  { IndicatorRelease(klIchW1[s]);  klIchW1[s]  = INVALID_HANDLE; }
+      if(klIchMN1[s] != INVALID_HANDLE) { IndicatorRelease(klIchMN1[s]); klIchMN1[s] = INVALID_HANDLE; }
+      if(klAtrD1[s] != INVALID_HANDLE)  { IndicatorRelease(klAtrD1[s]);  klAtrD1[s]  = INVALID_HANDLE; }
+      if(klAtrW1[s] != INVALID_HANDLE)  { IndicatorRelease(klAtrW1[s]);  klAtrW1[s]  = INVALID_HANDLE; }
+      if(klAtrMN1[s] != INVALID_HANDLE) { IndicatorRelease(klAtrMN1[s]); klAtrMN1[s] = INVALID_HANDLE; }
+   }
+}
 
 void OnTick()
 {
-   // VPS perf: all logic runs only on closed M1 bars, which change at most
-   // once per minute. Skip every intermediate tick entirely.
-   int nowKey = (int)(TimeCurrent() / 60);
-   if(nowKey == lastMinuteKey) return;
-   lastMinuteKey = nowKey;
-
    bool synced = false;
+   bool guardsRefreshed = false;
+
    for(int s = 0; s < symsCount; s++)
    {
-      // Per-symbol M1 bar gating — only act on a new closed M1 bar for this symbol
-      MqlRates m1[];
-      if(CopyRates(syms[s], PERIOD_M1, 0, 2, m1) < 2) continue;
-      ArraySetAsSeries(m1, true);
-      if(m1[1].time == lastM1bar[s]) continue;
-      lastM1bar[s] = m1[1].time;
+      // H4: direct O(1) per-symbol M1 bar close check (replaces global lastMinuteKey)
+      datetime bar1 = iTime(syms[s], PERIOD_M1, 1);
+      if(bar1 <= 0 || bar1 == lastM1bar[s]) continue;
+      lastM1bar[s] = bar1;
 
-      // Sync position state once per tick on the first new M1 bar instead of
-      // rebuilding it on every single tick.
       if(!synced)
       {
-         // §75: remember what was open, so a level the broker closed at its key-level TP is seen
          int    prevSt[MAX_SYMS][LEVELS];
          long   prevPid[MAX_SYMS][LEVELS];
          double prevLine[MAX_SYMS][LEVELS];
@@ -2043,8 +2887,10 @@ void OnTick()
          for(int a = 0; a < symsCount; a++)
             for(int l = 0; l < LEVELS; l++)
             {
-               prevSt[a][l] = state[a][l]; prevPid[a][l] = posId[a][l];
-               prevLine[a][l] = tpLine[a][l]; prevLi[a][l] = tpLi[a][l];
+               prevSt[a][l]   = state[a][l];
+               prevPid[a][l]  = posId[a][l];
+               prevLine[a][l] = tpLine[a][l];
+               prevLi[a][l]   = tpLi[a][l];
             }
          SyncStateFromPositions();
          synced = true;
@@ -2055,68 +2901,111 @@ void OnTick()
                      DetectBrokerTP(a, l, prevSt[a][l], prevPid[a][l], prevLine[a][l], prevLi[a][l]);
       }
 
-      // Exits and profit protection per level
+      if(!guardsRefreshed)
+      {
+         RefreshAccountGuards();
+         WriteHeartbeat(false);
+         guardsRefreshed = true;
+      }
+
+      // M4: do not hammer broker with orders/modifies while disconnected, AutoTrading off, or market closed
+      string envWhy = "";
+      if(!TradeEnvironmentOK(s, envWhy))
+      {
+         LogEnvOnce(s, envWhy);
+         continue;
+      }
+
+      // M2: reset per-bar alignment + key-level cache once for this symbol
+      ResetBarCache(s);
+
+      // Track levels that exited on this M1 bar (M4: prevent same-bar exit -> immediate re-entry whipsaw)
+      bool exitedThisBar[LEVELS];
+      for(int l = 0; l < LEVELS; l++) exitedThisBar[l] = false;
+
+      // #2 Milestone profit-floor lock: flatten every trend & reversal position and stay paused
+      if(profitFloorLocked)
+      {
+         for(int l = 0; l < LEVELS; l++)
+            if(state[s][l] != 0 && ExitLevel(s, l, "profit floor lock"))
+               exitedThisBar[l] = true;
+         if(HasAnyRevPosition(s))
+            CloseAllReversals(s, "profit floor lock");
+         continue;
+      }
+
+      // C2: Friday weekend flat closes every trend and reversal position
+      if(FridayFlatNow())
+      {
+         for(int l = 0; l < LEVELS; l++)
+            if(state[s][l] != 0 && ExitLevel(s, l, "Friday weekend flat"))
+               exitedThisBar[l] = true;
+         if(HasAnyRevPosition(s))
+            CloseAllReversals(s, "Friday weekend flat");
+         continue;
+      }
+
+      // Exits, key-level TP and profit protection per level (M5: single SL/TP modify per ticket)
       for(int l = 0; l < LEVELS; l++)
       {
-         // Exit check: price touched the level TF's cloud edge
          if(state[s][l] != 0 && InCloudTouch(s, l + 1, state[s][l]))
-            ExitLevel(s, l, "kumo touch");
+         {
+            if(ExitLevel(s, l, "kumo touch")) exitedThisBar[l] = true;
+         }
 
-         // Rejection exit: a very strong rejection candle formed on
-         // the tier TF against the trade (bearish kills a long,
-         // bullish kills a short)
          if(InpRejectionExit && state[s][l] != 0)
          {
             int rj = RejectionCandle(s, l + 1);
             if(rj != 0 && rj == -state[s][l])
-               ExitLevel(s, l, "rejection");
+               if(ExitLevel(s, l, "rejection")) exitedThisBar[l] = true;
          }
 
-         // §75: key-level TP, late-candle hold
-         if(InpKLTP && state[s][l] != 0) ManageKeyLevel(s, l);
-
-         // Profit protection: BE + spike-lock chandelier trail
-         if(state[s][l] != 0) ManageLevelProtection(s, l);
+         if(state[s][l] != 0)
+         {
+            bool klExited = false;
+            ManageLevelProtectionAndTP(s, l, klExited);
+            if(klExited) exitedThisBar[l] = true;
+         }
       }
 
-      // §75: reversal TPs, the first-touch count and the re-entry lock
+      // §75 reversals, touch tracking and re-entry lock release
       if(InpRevEnabled && (InpRevFirstTouch || InpRevOncePerLine)) KLUpdateTouches(s);
-      ManageReversals(s);
-      KLReleaseLock(s);
-      bool klHold  = InpKLTP && TimeCurrent() < holdUntil[s];
+      if(HasAnyRevPosition(s)) ManageReversals(s);
+      if(InpKLTP) KLReleaseLock(s);
+
+      bool klHold   = InpKLTP && TimeCurrent() < holdUntil[s];
       bool revFired = false;
 
-      // Entry consolidation: when several tiers align at once, only the
-      // LARGEST one opens (highest TF wins). Any smaller tier already
-      // running on the symbol is closed first — e.g. M15 and M30 align
-      // together: the running M15 trade closes and only M30 opens.
-      int    topTier = -1;
-      int    topDir  = 0;
-      string topVia  = "--";
-      // R2: never add exposure while an unmanageable (unparseable-comment)
-      // magic position sits on this symbol; exits/protection still run.
-      if(!symBlockedUnknown[s] && SpreadOK(syms[s]))
+      string blockWhy = EntryBlockReason(s);
+      int    topTier  = -1;
+      int    topDir   = 0;
+      string topVia   = "--";
+      double topLots  = 0.0;
+
+      if(blockWhy == "")
       {
          for(int l = LEVELS - 1; l >= 0; l--)
          {
-            if(state[s][l] != 0) continue;
-            // M5 tier dropped (2026-09-23): no new M5 entries. An M5 position
-            // already open keeps its exits and protection until it closes.
+            if(state[s][l] != 0)
+            {
+               if(InpOnePosition) break;      // C1: running tier blocks itself & all smaller tiers
+               continue;
+            }
             if(l == 0 && !InpM5Tier) continue;
+            if(InpNoSameBarReentry && exitedThisBar[l]) continue;
+
             int st = ChainAligned(s, l + 1);
             if(st == 0) continue;
             if(InpCloudBiasEnabled && !LevelCloudBiasOK(s, l, st)) continue;
 
-            // Directional bias: H4 as before, with the new H1 stand-in for
-            // the lower tiers when H4 has no direction of its own.
             string via = "--";
             if(!EntryBiasOK(s, l, st, via)) continue;
 
-            // H4 tier: D1 must carry the same bias (D1 in the cloud = no H4 trades)
-            if(l == LEVELS - 1 && InpD1Filter && DailyAlign(s) != st) continue;
+            // §85 D1 trend scope: all tiers when InpD1TrendAllTiers = true, else H4 tier only
+            if((InpD1TrendAllTiers || (l == LEVELS - 1 && InpD1Filter)) && DailyAlignCached(s) != st)
+               continue;
 
-            // §75 reversal: a signal at a key line fades it; every smaller tier that signals too
-            // fades with it, and no trend trade opens this minute
+            // §75 reversal path (isolated from open trend trades when InpRevNoConflict = true)
             if(InpRevEnabled && revState[s][l] == 0 && l >= InpRevMinTier && l <= InpRevMaxTier &&
                TryReversal(s, l, st))
             {
@@ -2125,46 +3014,76 @@ void OnTick()
             }
             if(revFired) continue;
 
-            // §75: H4+D1 hold blocks every trend entry; the re-entry lock blocks the locked direction
-            if(klHold) break;
+            // H2: use 'continue' (not 'break') so klHold does not asymmetrically depend on H4 alignment
+            if(klHold) continue;
+            if(InpRevNoConflict && HasAnyRevPosition(s)) continue;
             if(InpKLTP && lockDir[s] == st && (InpKLLockAllTiers || l <= lockTier[s])) continue;
+
+            // §86 HTF loss filters (ValidPx-hardened): skip blocked tier, smaller tier may still open
+            string htfWhy = HTFLossBlock(s, l, st);
+            if(htfWhy != "")
+            {
+               HTFLogBlock(s, l, st, htfWhy);
+               continue;
+            }
+
+            // M6: validate sizing BEFORE closing smaller tiers on supersede
+            string sizeWhy = "";
+            double lots = RiskLots(s, l, st, sizeWhy);
+            if(lots <= 0.0) { LogSkipOnce(s, l, sizeWhy); continue; }
 
             topTier = l;
             topDir  = st;
             topVia  = via;
+            topLots = lots;
             break;
          }
       }
 
       if(revFired)
       {
-         KLMarkFired(s);                  // §75: every line faded this minute is used up
-         ManageReversals(s);              // all reversals to the lowest tier's kijun
+         KLMarkFired(s);
+         ManageReversals(s);
       }
 
       if(topTier >= 0)
       {
-         // Close any smaller (lower-tier) trades still running
+         // Close any smaller tiers still running (C4: broker close FIRST, notify AFTER)
          for(int l = 0; l < topTier; l++)
          {
             if(state[s][l] != 0)
             {
-               string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] +
-                            " (superseded by " + tfName[topTier + 1] + ")";
-               Print(msg); SendNotification(msg); Telegram(msg);
-
                if(CloseLevelPositions(s, l))
-                  state[s][l] = 0;
+               {
+                  state[s][l]        = 0;
+                  exitNotified[s][l] = false;
+                  ResetKLMemory(s, l, true);
+                  NotifyAll(PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] +
+                            " (superseded by " + tfName[topTier + 1] + ")");
+               }
                else
-                  Print(PCTime() + " | " + syms[s] + " " + tfName[l + 1] + " superseded but positions still open — will retry");
+               {
+                  string warn = PCTime() + " | " + syms[s] + " " + tfName[l + 1] +
+                                " superseded by " + tfName[topTier + 1] + " but still open — will retry";
+                  Print(warn);
+                  if(!InpQuietRetries || !exitNotified[s][l])
+                  {
+                     exitNotified[s][l] = true;
+                     SendNotification(warn);
+                     Telegram(warn);
+                  }
+               }
             }
          }
 
-         // Open only the largest tier
-         double lots = RiskLots(s, topTier);
-         CapLotsToMargin(syms[s], (topDir == 1), lots);
+         // Re-check margin after lower tiers freed margin (C2: skip if lotMin still doesn't fit)
+         if(!CapLotsToMargin(syms[s], (topDir == 1), topLots))
+         {
+            LogSkipOnce(s, topTier, "insufficient free margin for min lot");
+            continue;
+         }
 
-         if(!OpenLevel(s, topTier, topDir, lots, topVia))
+         if(!OpenLevel(s, topTier, topDir, topLots, topVia))
          {
             string fail = PCTime() + " | " + syms[s] + " " + tfName[topTier + 1] +
                           " entry signal but order failed, retcode " + IntegerToString(trade.ResultRetcode());
