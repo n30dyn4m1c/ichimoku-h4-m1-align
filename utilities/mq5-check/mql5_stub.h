@@ -13,14 +13,22 @@ enum ENUM_TIMEFRAMES { PERIOD_M1, PERIOD_M2, PERIOD_M5, PERIOD_M15, PERIOD_M30, 
 enum { INIT_SUCCEEDED = 0, INIT_FAILED = 1, INVALID_HANDLE = -1 };
 enum ENUM_SYM_D { SYMBOL_BID, SYMBOL_ASK, SYMBOL_POINT, SYMBOL_TRADE_TICK_VALUE, SYMBOL_TRADE_TICK_SIZE,
                   SYMBOL_VOLUME_STEP, SYMBOL_VOLUME_MIN, SYMBOL_VOLUME_MAX };
-enum ENUM_SYM_I { SYMBOL_SPREAD, SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_DIGITS };
+enum ENUM_DAY_OF_WEEK { SUNDAY = 0, MONDAY = 1, TUESDAY = 2, WEDNESDAY = 3, THURSDAY = 4, FRIDAY = 5, SATURDAY = 6 };
+enum ENUM_SYM_I { SYMBOL_SPREAD, SYMBOL_TRADE_STOPS_LEVEL, SYMBOL_DIGITS, SYMBOL_TRADE_MODE };
+enum { SYMBOL_TRADE_MODE_DISABLED = 0, SYMBOL_TRADE_MODE_LONGONLY = 1, SYMBOL_TRADE_MODE_SHORTONLY = 2,
+       SYMBOL_TRADE_MODE_CLOSEONLY = 3, SYMBOL_TRADE_MODE_FULL = 4 };
 enum ENUM_ACC_D { ACCOUNT_EQUITY, ACCOUNT_MARGIN_FREE, ACCOUNT_BALANCE };
+enum ENUM_ACC_I { ACCOUNT_TRADE_ALLOWED, ACCOUNT_MARGIN_MODE };
+enum { ACCOUNT_MARGIN_MODE_RETAIL_NETTING = 0, ACCOUNT_MARGIN_MODE_EXCHANGE = 1, ACCOUNT_MARGIN_MODE_RETAIL_HEDGING = 2 };
+enum ENUM_TERM_I { TERMINAL_CONNECTED, TERMINAL_TRADE_ALLOWED };
+enum { TRADE_RETCODE_DONE = 10009, TRADE_RETCODE_DONE_PARTIAL = 10010 };
 enum ENUM_POS_S { POSITION_SYMBOL, POSITION_COMMENT };
 enum ENUM_POS_I { POSITION_MAGIC, POSITION_TYPE, POSITION_TIME, POSITION_IDENTIFIER };
 enum ENUM_POS_D { POSITION_SL, POSITION_TP, POSITION_PRICE_OPEN, POSITION_PRICE_CURRENT, POSITION_VOLUME };
 enum { POSITION_TYPE_BUY, POSITION_TYPE_SELL };
 enum ENUM_ORDER_TYPE { ORDER_TYPE_BUY, ORDER_TYPE_SELL };
-enum ENUM_DEAL_I { DEAL_MAGIC, DEAL_ENTRY, DEAL_TIME, DEAL_REASON, DEAL_POSITION_ID };
+enum ENUM_DEAL_I { DEAL_MAGIC, DEAL_ENTRY, DEAL_TIME, DEAL_REASON, DEAL_POSITION_ID, DEAL_TYPE };
+enum { DEAL_TYPE_BUY = 0, DEAL_TYPE_SELL = 1, DEAL_TYPE_BALANCE = 2 };
 enum ENUM_DEAL_D { DEAL_PROFIT, DEAL_SWAP, DEAL_COMMISSION, DEAL_PRICE };
 enum { DEAL_ENTRY_IN, DEAL_ENTRY_OUT };
 enum { DEAL_REASON_CLIENT, DEAL_REASON_EXPERT, DEAL_REASON_SL, DEAL_REASON_TP, DEAL_REASON_SO };
@@ -49,7 +57,10 @@ bool IndicatorRelease(int);
 bool SymbolSelect(string, bool);
 double SymbolInfoDouble(string, ENUM_SYM_D);
 long SymbolInfoInteger(string, ENUM_SYM_I);
+bool SymbolInfoSessionTrade(string, ENUM_DAY_OF_WEEK, uint, datetime &, datetime &);
 double AccountInfoDouble(ENUM_ACC_D);
+long AccountInfoInteger(ENUM_ACC_I);
+int TerminalInfoInteger(ENUM_TERM_I);
 int PositionsTotal();
 ulong PositionGetTicket(int);
 bool PositionSelectByTicket(ulong);
@@ -66,6 +77,7 @@ double HistoryDealGetDouble(ulong, ENUM_DEAL_D);
 bool GlobalVariableCheck(string);
 double GlobalVariableGet(string);
 datetime GlobalVariableSet(string, double);
+bool GlobalVariableDel(string);
 void GlobalVariablesFlush();
 datetime TimeCurrent();
 datetime TimeLocal();
@@ -80,8 +92,10 @@ double MathAbs(double);
 double MathCeil(double);
 double MathRound(double);
 double MathPow(double, double);
+bool MathIsValidNumber(double);
 string IntegerToString(long);
 string DoubleToString(double, int = 8);
+double StringToDouble(string);
 string StringFormat(string, ...);
 int StringLen(string);
 int StringSplit(string, char, DynArr<string> &);
@@ -108,7 +122,7 @@ public:
 // Telegram copy of alerts (VPS build, 2026-12-02)
 typedef unsigned char uchar;
 enum { WHOLE_ARRAY = -1, CP_UTF8 = 65001 };
-enum ENUM_MQL_INFO_INTEGER { MQL_TESTER, MQL_OPTIMIZATION };
+enum ENUM_MQL_INFO_INTEGER { MQL_TESTER, MQL_OPTIMIZATION, MQL_TRADE_ALLOWED };
 int MQLInfoInteger(ENUM_MQL_INFO_INTEGER);
 template <class A> int StringToCharArray(string, A &, int = 0, int = -1, int = 0);
 template <class A> string CharArrayToString(A &, int = 0, int = -1, int = 0);
@@ -118,11 +132,12 @@ int GetLastError();
 template <class A, class B> int WebRequest(string, string, string, int, A &, B &, string &);
 
 // Telegram file fallback (VPS build, 2026-12-08)
-enum { FILE_READ = 1, FILE_TXT = 16, FILE_ANSI = 32, FILE_SHARE_READ = 128 };
+enum { FILE_READ = 1, FILE_WRITE = 2, FILE_TXT = 16, FILE_ANSI = 32, FILE_SHARE_READ = 128 };
 int FileOpen(string, int, short = '\t', uint = 0);
 void FileClose(int);
 bool FileIsEnding(int);
 string FileReadString(int, int = -1);
+uint FileWriteString(int, string, int = -1);
 int StringFind(string, string, int = 0);
 ushort StringGetCharacter(string, int);
 string StringSubstr(string, int, int = -1);

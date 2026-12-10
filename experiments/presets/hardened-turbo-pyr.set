@@ -1,0 +1,41 @@
+; Credential-free MT5 preset for experiments/experimental-hardened-vps-ea.mq5 (§87, magic 20260901)
+; Profile: Turbo-Pyramid (fast scaling for Gold bullruns / selloffs; matches EA defaults)
+; Never add Telegram tokens or chat IDs to committed .set files.
+Symbols=GOLDm#
+InpD1TrendAllTiers=true
+InpKLTP=true
+InpPersistKLState=true
+InpRevEnabled=true
+InpRevNoConflict=true
+InpHTFH4CloudGap=true
+InpHTFH4CloudGapATR=1.0
+InpHTFH4CloudMaxTier=2
+InpHTFStretchCap=true
+InpHTFStretchATR=4.5
+InpHTFStretchMinTier=3
+InpOnePosition=false
+InpPeakSinceEntry=true
+InpDisasterBreachClose=true
+InpSkipOnNoSizing=true
+InpMarginSkip=true
+InpUseFillPrice=true
+InpShortStopFix=true
+InpQuietRetries=true
+InpNoSameBarReentry=true
+InpSessionTradeGuard=true
+InpTierRatchetHWM=false
+InpProfitFloorEnabled=false
+InpFloorAtTier2=5500.0
+InpFloorTrailTier2Pct=0.0
+InpFloorAtTier3=11000.0
+InpFloorTrailPct=15.0
+InpWithdrawMilestones=1000,3000,5000,7000,9000,13000,15000
+InpWithdrawSuggestPct=30.0
+InpResetProfitLock=false
+InpSizeOnCloudDist=false
+InpRiskScale=1.0
+InpMaxOpenRiskPct=0.0
+InpDailyLossPct=0.0
+InpWeeklyLossPct=0.0
+InpDDRiskAtPct=0.0
+InpFriFlatHour=-1

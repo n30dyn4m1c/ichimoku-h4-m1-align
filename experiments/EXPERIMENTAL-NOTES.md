@@ -9720,3 +9720,76 @@ alignment is on.
 
 **Status:** passes `mq5check.py`. Simulated only, through the simulator switches (`d1_all`, `gate`), not
 this file. Not compiled in MetaEditor, not run in the MT5 tester.
+
+
+## 87. Hardened VPS build — 2026-12-10 engineering, execution, §75, capital-safety and §86 HTF-filter fork
+
+**Date:** 2026-12-10. **File:** `experiments/experimental-hardened-vps-ea.mq5`, magic `20260901`. **Parent:** `ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-10 (§75 key-level TP, §77/§79 Telegram + file fallback, §83 New York time, R2–R6 robustness pack). The live VPS and desktop builds are untouched.
+
+**Why:** A full code and VPS-reliability review of the live VPS EA (2026-12-10) identified unpromoted capital-safety defects from §74, newly introduced live bugs in the §75 key-level/reversal merge, and execution/plumbing defects not previously flagged (`SetTypeFillingBySymbol` missing on closes, blocking `Telegram()` HTTP calls before broker closes/opens, missing `EMPTY_VALUE` guards on Ichimoku buffers, `lastMinuteKey` rollover skip race, silent R2 unknown-position halts, cold-start R4 peak rebuild failure, handle duplication, and per-minute buffer churn). Following the merge of §86 (`experimental-htf-loss-filters-vps-ea.mq5`, magic `20260900`), this fork carries magic `20260901` and also integrates the §86 HTF loss filters (Rules A, D, plus optional B/C) hardened with `ValidPx()` guards. Review recommendation R1 (supersede-invariant abort on failed close) remains **omitted** per `AGENTS.md`.
+
+### Changes implemented
+
+- **Execution & order plumbing:**
+  - **Filling mode on closes (C3):** `trade.SetTypeFillingBySymbol(sym)` is called in `CloseLevelPositions()`, `ManageReversals()`, and `CloseAllReversals()` before every `PositionClose`, preventing `10030 INVALID_FILL` after a VPS restart on IOC/Return brokers.
+  - **Order-first notifications & Telegram resilience (C4, M7):** `ExitLevel()`, supersede closes, and `ManageReversals()` execute broker close/open orders *before* calling `SendNotification()` / `Telegram()`. `InpQuietRetries` (default `true`) sends failed-exit/supersede alerts once per trade instead of every minute; `InpTelegramTimeoutMs = 2000`; `InpTelegramBackoffMin = 5` pauses Telegram HTTP calls after 3 consecutive failures while keeping journal prints; `LoadTelegramConfig()` strips a leading UTF-8 BOM and logs `GetLastError()` on open failure.
+  - **Invalid-price / `EMPTY_VALUE` guards (H1):** `ValidPx()` (`v > 0 && v != EMPTY_VALUE && MathIsValidNumber(v)`) guards every Ichimoku, ATR, HTF-filter, and quote read, preventing `DBL_MAX` phantom long exits, false bearish signals, and false §86 filter blocks on unwarmed bars.
+  - **Per-symbol M1 bar gate (H4):** Replaces the global `lastMinuteKey` shortcut with O(1) `iTime(syms[s], PERIOD_M1, 1) != lastM1bar[s]`.
+  - **Fill price, retcode verification, same-bar re-entry block & trade environment check (M4):** `InpUseFillPrice = true`, `OrderFilledOK()` (`TRADE_RETCODE_DONE` / `DONE_PARTIAL`), `InpNoSameBarReentry = true`, and `TradeEnvironmentOK()` (connectivity, AutoTrading, full trading mode) with deduplicated logging.
+  - **R2 alert & R4 cold-start peak fix (H5):** `LogUnknownOnce()` notifies via `Print`, `SendNotification`, and `Telegram` and prunes closed tickets. `InpPeakSinceEntry = true` folds M1 bars from the entry minute with a retryable `peakRebuilt` flag.
+  - **Short missing-SL & breached disaster stop (H3):** `InpShortStopFix = true` and `InpDisasterBreachClose = true`.
+  - **Unified SL+TP modification & handle/cache efficiency (M1, M2, M5):** All indicator handles pre-initialized to `INVALID_HANDLE`; duplicate M15–D1 KL handles eliminated (26 → 12–17 handles/symbol); per-bar alignment & KL caching; incremental forming-candle range in `REVT_TF_BAR`; shared `AlignOn()`; single unified `PositionModify` per matching ticket per minute.
+  - **VPS liveness heartbeat (H6):** `InpHeartbeatMin = 5` writes `MQL5/Files/heartbeat_20260901.txt` for external health checks.
+- **§75 Key-Level TP & Reversal hardening (C1, H2, M3):**
+  - `KLBarEnd()` / `KLBarOpen()` zero-time guards + bounds checks; `InpPersistKLState = true` persists `posId`, `klFloor`, `tpLine`/`tpLi`, `pend*`, `holdUntil`, `lock*`, and `tchIn` in Terminal GVs; `KLUpdateTouches()` starts at `InpKLMinTF`.
+  - `InpRevEnabled = true` with `InpRevNoConflict = true` isolates reversals from open trend trades and opposing reversals; `ManageReversals()` computes kijun TP per direction and logs failures; `klHold` uses `continue`; lower-TF exits cannot overwrite active higher-TF locks.
+- **Session trade guard (XM live fix):**
+  - `InpSessionTradeGuard = true` checks `SymbolInfoSessionTrade()` so XM Monday `01:00–01:01` quote-only open minutes are skipped instead of throwing `retcode 10018 [Market closed]` (verified **0** `10018/10030/10019` errors across all of 2026).
+- **§85 trend scope, §86 HTF loss filters & aggressive `$100` multi-account defaults (C1, C2, C5):**
+  - §85 `InpD1TrendAllTiers = true` + §86 `InpHTFH4CloudGap = true` (1.0 ATR(H4), up to M30), `InpHTFStretchCap = true` (4.5 ATR(H4), H1/H4), and optional off-by-default `InpHTFD1Tenkan` / `InpHTFD1Cloud`, all guarded with `ValidPx()`.
+  - **Hard-coded defaults = aggressive `$100` multi-account `turbo-pyr` profile + strong withdrawal alerts:** `InpOnePosition = false` (pyramids M15–H4 into aligned D1 trends), `InpSizeOnCloudDist = false`, full live risk bands (`InpRiskScale = 1.0`), `InpSkipOnNoSizing = true`, `InpMarginSkip = true`, `FloorToStep()`, pre-supersede sizing check, and netting-account startup warning. Optional §74 capital brakes (`InpMaxOpenRiskPct`, `InpDailyLossPct`, `InpWeeklyLossPct`, `InpDDRiskAtPct`, `InpFriFlatHour`) and optional equity protection (`InpTierRatchetHWM`, `InpProfitFloorEnabled`, `InpFloorAtTier2 = 5500`, `InpFloorTrailTier2Pct = 0.0`, `InpFloorAtTier3 = 11000`, `InpFloorTrailPct = 15.0`) are all built in behind inputs and default to **off** so the bot never stalls or auto-pauses during aggressive `$100` scaling.
+  - **Withdrawal milestone alerts (default ON, never pauses trading):** `InpWithdrawMilestones = "1000,3000,5000,7000,9000,13000,15000"` and `InpWithdrawSuggestPct = 30.0` fire a high-urgency Telegram + Push + Journal alert (`STRONG RECOMMENDATION — WITHDRAW NOW`) at each milestone (persisted in GV `MSTONE`, resettable via `InpResetProfitLock`, with `SyncWithdrawalsToHWM()` detecting `DEAL_TYPE_BALANCE < 0` withdrawals if ratchet/floor are turned on).
+  - Credential-free presets saved at `experiments/presets/hardened-turbo-pyr.set` (matches defaults) and `experiments/presets/hardened-conservative.set` (15–19% DD survival profile for `$1,000+` accounts).
+
+### Status & MT5 Verification (2026-12-10, local Wine MT5 on XMGlobal-MT5 5)
+
+- **Passes `mq5check.py`** (0 errors, 0 warnings) and **compiled clean in MetaEditor64** (`0 errors, 0 warnings`, 3,688 ms on the final hardcoded defaults; `experimental-htf-loss-filters-vps-ea.mq5` and `ichimoku-h4-m1-vps-ea.mq5` also compiled with `0 errors, 0 warnings`).
+- **Backtested in MT5 Strategy Tester** on XM `GOLDm#`, M1, **1-minute OHLC (`Model=1`, 100% history quality, real XM M1 bars, bar spreads and swaps)**, 1:1000 leverage. Full-year real-tick (`Model=4`) testing was paused because XM tick downloads took ~7–10 min/month and the local disk had only 3.6 GB free (99% full); real-tick confirmation on `Model=4` and 2024/pre-2023 ranging years are still needed.
+
+| Run (`GOLDm#`, M1-OHLC, 1:1000) | Year | Deposit | Net $ | PF | Max Eq DD | Trades | Win % | Sharpe |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Live VPS (`20260858`) | 2026 | $100 | +14,948.92 | 1.59 | 27.47% | 1,142 | 72.94% | 4.39 |
+| Live VPS (`20260858`) | 2026 | $1,000 | +18,512.08 | 2.13 | 40.84% | 1,142 | 72.94% | 3.13 |
+| §86 HTF Filters (`20260900`) | 2026 | $100 | +16,336.40 | 2.17 | 31.67% | 544 | 76.84% | 6.10 |
+| §86 HTF Filters (`20260900`) | 2026 | $1,000 | +22,324.54 | 4.39 | 35.09% | 544 | 76.84% | 5.42 |
+| **§87 default `turbo-pyr` (`20260901`)** | 2026 | $100 | **+16,215.04** | 2.17 | 31.67% | 543 | 76.61% | **6.09** |
+| **§87 default `turbo-pyr` (`20260901`)** | 2026 | $1,000 | **+22,295.16** | **4.39** | 35.09% | 543 | 76.61% | 5.42 |
+| §87 `turbo-pyr` + ratchet & fixed $5.5k/15% T3 floor | 2026 | $100 | +13,105.75 | 1.98 | 34.13% | 541 | 76.34% | 5.23 |
+| §87 `turbo-pyr` + ratchet & fixed $5.5k/15% T3 floor | 2026 | $1,000 | +18,304.06 | 3.41 | **26.02%** | 541 | 76.34% | 5.43 |
+| §87 `turbo-pyr-str1` (`StretchMinTier=1`) | 2026 | $100 | +14,535.68 | 2.22 | 34.13% | 523 | 77.63% | 6.26 |
+| §87 `fast-1pos` (full bands, 1 pos) | 2026 | $100 | +1,579.08 | 4.03 | 41.78% | 106 | 79.25% | 5.76 |
+| §87 `conservative` preset (`20260901`) | 2026 | $100 | +97.37 | 2.16 | **18.58%** | 111 | 75.68% | 5.06 |
+| §87 `conservative` preset (`20260901`) | 2026 | $1,000 | +440.78 | 2.03 | **17.37%** | 101 | 76.24% | 4.08 |
+| §87 `conservative` + `InpRiskScale=1.0` | 2026 | $100 | +144.15 | 2.57 | 22.69% | 108 | 77.78% | 5.68 |
+| §87 `conservative` + `InpRevEnabled=true` | 2026 | $100 | +130.48 | 2.65 | 18.73% | 119 | 77.31% | 6.44 |
+| §87 `conservative` + `InpHTFStretchMinTier=1` | 2026 | $100 | +115.84 | 2.70 | 18.59% | 108 | 78.70% | 6.39 |
+| §87 `conservative` (no §86 A+D) | 2026 | $100 | +83.99 | 1.90 | 25.73% | 103 | 76.70% | 4.31 |
+| Live VPS (`20260858`) | 2025 | $100 | +19,384.73 | 1.66 | **89.72%** | 1,567 | 74.47% | 2.83 |
+| Live VPS (`20260858`) | 2025 | $1,000 | +22,512.57 | 1.75 | 39.08% | 1,567 | 74.47% | 2.64 |
+| §86 HTF Filters (`20260900`) | 2025 | $100 | +13,495.18 | 2.61 | 27.01% | 912 | 78.40% | 3.28 |
+| §86 HTF Filters (`20260900`) | 2025 | $1,000 | +19,524.61 | 1.66 | **69.46%** | 912 | 78.40% | 2.63 |
+| **§87 default `turbo-pyr` (`20260901`)** | 2025 | $100 | **+13,540.48** | **2.61** | **27.01%** | 912 | 78.40% | 3.28 |
+| **§87 default `turbo-pyr` (`20260901`)** | 2025 | $1,000 | **+19,533.97** | 1.66 | 69.46% | 912 | 78.40% | 2.63 |
+| §87 `turbo-pyr` + ratchet & fixed $5.5k/15% T3 floor | 2025 | $100 | +13,257.25 | 2.57 | 27.01% | 910 | 78.35% | 3.25 |
+| §87 `turbo-pyr` + ratchet & fixed $5.5k/15% T3 floor | 2025 | $1,000 | +4,480.00* | — | — | — | — | — |
+| §87 `turbo-pyr-str1` (`StretchMinTier=1`) | 2025 | $100 | +14,796.89 | **2.99** | 45.65% | 868 | 78.46% | 3.34 |
+| §87 `fast-1pos` (full bands, 1 pos) | 2025 | $100 | +756.58 | 1.24 | 63.79% | 157 | 73.89% | 2.74 |
+| §87 `conservative` preset (`20260901`) | 2025 | $100 | +141.21 | 2.06 | **18.45%** | 170 | 71.18% | 5.50 |
+| §87 `conservative` preset (`20260901`) | 2025 | $1,000 | +1,316.64 | 2.09 | **16.27%** | 170 | 71.18% | 5.16 |
+| §87 `conservative` + `InpRiskScale=1.0` | 2025 | $100 | +293.44 | 2.20 | 21.90% | 161 | 71.43% | 5.70 |
+| §87 `conservative` + `InpRevEnabled=true` | 2025 | $100 | +153.66 | 2.26 | **15.34%** | 165 | 70.91% | 5.95 |
+
+*\*2025 `$1,000` with optional profit floor enabled locked `$5,480` on 2025-08-11 (avoiding the −69.5% summer crash; adding a 25% Tier-2 trail locked `$9,459` on 2025-06-16, but also tripped mid-year on normal `$100` 30–34% pullbacks, which is why the aggressive default leaves `InpProfitFloorEnabled = false` and relies on milestone withdrawal alerts instead).*
+
+- **Reading:** Default `turbo-pyr` matches §86's 136×–163× `$100` scaling (`+$13,540` in 2025 at 27.0% DD vs Live's 89.7% DD; `+$16,215` in 2026 vs Live's `+$14,949`) while fixing every execution/plumbing/§75 bug found in the 2026-12-10 audit and adding New York-timestamped `$1k–$15k` withdrawal milestone alerts.
+- **Not yet verified:** full-year `Model=4` real-tick runs, 2024/pre-2023 ranging years on XM data, and a brief demo restart drill (`telegram.txt` load + GV recovery).

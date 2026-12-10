@@ -1,0 +1,42 @@
+; Credential-free MT5 preset for experiments/experimental-hardened-vps-ea.mq5 (§87, magic 20260901)
+; Profile: Conservative Survival (15-19% max DD in 2025-26 XM MT5 M1-OHLC; for $1,000+ accounts)
+; Never add Telegram tokens or chat IDs to committed .set files.
+Symbols=GOLDm#
+InpD1TrendAllTiers=true
+InpKLTP=true
+InpPersistKLState=true
+InpRevEnabled=true
+InpRevNoConflict=true
+InpHTFH4CloudGap=true
+InpHTFH4CloudGapATR=1.0
+InpHTFH4CloudMaxTier=2
+InpHTFStretchCap=true
+InpHTFStretchATR=4.5
+InpHTFStretchMinTier=1
+InpOnePosition=true
+InpPeakSinceEntry=true
+InpDisasterBreachClose=true
+InpSkipOnNoSizing=true
+InpMarginSkip=true
+InpUseFillPrice=true
+InpShortStopFix=true
+InpQuietRetries=true
+InpNoSameBarReentry=true
+InpSessionTradeGuard=true
+InpTierRatchetHWM=true
+InpProfitFloorEnabled=true
+InpFloorAtTier2=5500.0
+InpFloorTrailTier2Pct=0.0
+InpFloorAtTier3=11000.0
+InpFloorTrailPct=15.0
+InpWithdrawMilestones=1000,3000,5000,7000,9000,13000,15000
+InpWithdrawSuggestPct=30.0
+InpResetProfitLock=false
+InpSizeOnCloudDist=true
+InpRiskScale=0.5
+InpMaxOpenRiskPct=30.0
+InpDailyLossPct=5.0
+InpWeeklyLossPct=10.0
+InpDDRiskAtPct=25.0
+InpDDRiskFactor=0.5
+InpFriFlatHour=22
