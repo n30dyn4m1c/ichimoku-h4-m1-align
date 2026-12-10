@@ -304,7 +304,7 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
         kl, KL, KLC, KLA, KLB, KLE, KRH, KRL, late_min, kl_min_i, kl_floor, kl_conf_tol, re_mode, re_scope, breach_lvltf, breach_buf,
         rev, rev_tol, rev_stop, rev_risk, rev_min_rr, rev_min_lv, rev_max_lv, rev_first, rev_touch, rev_once,
         rev_newline, fl_on, FL, HC, M5K, fl_zone, fl_nc, fl_brk, fl_stop, fl_cap, fl_buf,
-        min_lv, chain_base, margin_skip, point, CONV, td_top, no_h1s, no_d1, cloud_mode, d1_all):
+        min_lv, chain_base, margin_skip, point, CONV, td_top, no_h1s, no_d1, cloud_mode, d1_all, gate_on, GATE):
     # Symbol (notes §81), 0.01 / False = XM Micro GOLDm# as before:
     #   point        the symbol's point (BE cover 15 points, the §78 kijun buffer)
     #   CONV         USD per unit of the quote currency at each minute's open: profit, loss, the sizing
@@ -325,6 +325,9 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
     #   cloud_mode   cloud-twist gate: 0 live (future cloud of the tier TF and the TF below), 1 off,
     #                2 tier TF only, 3 current + future cloud on the tier TF and the TF below
     #   d1_all       every tier needs D1 aligned too (price and chikou clear on D1), not only the H4 tier
+    # §86 HTF loss-pattern filters (gate_on): GATE[lv, k] is a bit mask built in Python from any HTF context
+    # (htf_loss_study.py); bit 1 blocks a trend buy of tier lv at minute k, bit 2 a trend sell. The tier is
+    # skipped and smaller tiers may still open, as the §78 guard does. Reversals are not gated.
     # §78 flat-level guard (fl_on): a trend entry within fl_zone x ATR(H4) of a flat key line (FL, TFs
     # max(kl_min_i, H4)..MN1) needs the last fl_nc closed H4 bars all beyond it, one by fl_brk x ATR(H4);
     # a continuation that passes gets a tight stop (fl_stop 1: the M5 kijun -/+ fl_buf, inside fl_cap x
@@ -737,6 +740,8 @@ def sim(o, h, l, c, A, FAR, NOW, CT, CB, ATR, BID, DAY, TOD, DOW, TMIN, SPR, k0,
                     break
                 if lock_d == d and (re_scope == 1 or lv <= lock_lv):
                     continue
+            if gate_on and (GATE[lv, k] & (1 if d == 1 else 2)) != 0:   # §86 HTF filter
+                continue
             fcont = False
             if fl_on and KLA[3, k] > 0:                 # §78 flat-level guard
                 a4 = KLA[3, k]
@@ -949,7 +954,7 @@ class Sim:
                rev_min_rr=0.0, rev_min_lv=1, rev_max_lv=3, rev_first=False, rev_touch=0, rev_once=False, rev_newline=1.0,
                fl=False, fl_bars=9, fl_tol=0.05, fl_zone=1.0, fl_nc=2, fl_brk=0.3, fl_stop=1, fl_cap=0.5, fl_buf=20,
                min_lv=0, chain_base=0, margin_skip=False, point=0.01, usd_base=False,
-               conv_pair="", td_top=0, no_h1s=False, no_d1=False, cloud_mode=0, d1_all=False)
+               conv_pair="", td_top=0, no_h1s=False, no_d1=False, cloud_mode=0, d1_all=False, gate=None)
 
     def __init__(self, pair="XAUUSD", spread=0.30, risk=RISK_LIVE, lev=1000.0, disaster=8.0, m5=False,
                  contract=1.0, lotmin=0.1, lotstep=0.01, **switches):
@@ -1039,7 +1044,9 @@ class Sim:
                                    float(cf["fl_brk"]), int(cf["fl_stop"]), float(cf["fl_cap"]), float(cf["fl_buf"]),
                                    int(cf["min_lv"]), int(cf["chain_base"]), bool(cf["margin_skip"]),
                                    float(cf["point"]), self.conv(cf), int(cf["td_top"]), bool(cf["no_h1s"]),
-                                   bool(cf["no_d1"]), int(cf["cloud_mode"]), bool(cf["d1_all"]))
+                                   bool(cf["no_d1"]), int(cf["cloud_mode"]), bool(cf["d1_all"]),
+                                   cf["gate"] is not None,
+                                   np.zeros((5, 1), np.int8) if cf["gate"] is None else np.asarray(cf["gate"], np.int8))
         ent_eq = {(r[0], r[2]): r[7] for r in tr if r[6] == 9}
         T = pd.DataFrame([r[:7] for r in tr if r[6] != 9], columns=["lvl", "d", "ko", "kc", "lots", "pnl", "why"])
         T["tier"] = T.lvl.map(lambda v: TIER[v]); T["reason"] = T.why.map(REASON)

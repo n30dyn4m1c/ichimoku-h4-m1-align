@@ -9604,3 +9604,119 @@ The live logic's signal has a small gross edge on 13 years it was never tuned on
 **The change:** a new input `InpD1TrendAllTiers` (default true). After the existing H4-tier D1 filter, the entry loop adds `if(InpD1TrendAllTiers && DailyAlign(s) != st) continue;`, so every tier needs `DailyAlign()` (D1 price and chikou clear of tenkan, kijun and cloud) in the trade's direction. `false` gives the parent's logic exactly. Nothing else changed apart from the header box and the magic.
 
 **Status:** passes `mq5check.py`. Simulated only, through the simulator switch, not this file. Not compiled in MetaEditor, not run in MT5. Frozen for the paper (`research-paper/FREEZE.md` §7). It is the primary arm F1T of the draft forward-test protocol.
+
+## 86. Where the big M15–H4 losses sit on the higher timeframes — an HTF filter study (simulated)
+
+**Date:** 2026-12-10. **What:** a study; the experiment EA followed the same day (end of section). The user asked to inspect the HTF structure around the
+large M15–H4 losses, and to look for patterns that could become HTF filters. New script
+`utilities/vps-sim/htf_loss_study.py` (with `htf_filters.py`). New simulator switch `gate` in
+`vpssim.py` (default off: with it off, `calibrate` and the §78 baseline reproduce exactly). `gate` is a
+per-tier, per-direction entry mask built in Python. A blocked tier is skipped and a smaller tier may
+still open, as with the §78 guard. Reversals are not gated. Output:
+`utilities/vps-sim/results/2026-12-10-htf-losses/` (`autopsy.md`, `filters.md`, `holdout.md`,
+`big_losers.csv` with every feature of the 456 big losers).
+
+**Verified:** simulated only (HistData XAUUSD M1, $0.30 constant spread, no swaps or slippage, fixed
+0.1 lot unless stated). Baseline = the live VPS build (§75 defaults). Nothing compiled, nothing run in
+MT5, no `.mq5` file changed.
+
+### Method
+
+Each M15–H4 trend trade from 2023-04-15 to 2026-11-13 (4,539 trades, PF 1.44) was tagged at its entry
+minute with the last closed H1, H4, D1 and W1 bars, as the EA could read them live. Tags: distance
+beyond the cloud, from the kijun and from the tenkan; tenkan − kijun; kijun slope; future-cloud twist;
+alignment and how long it has held; place in the 52-bar range; ATR regime; last bar's body; and the
+room to the nearest H4–MN1 key line ahead. All are in ATR(TF), signed so that + means in the trade's
+favour. **Big losers** = the worst 10% of each tier by $/oz: 456 trades, **77% of all gross loss**,
+almost all closed by the kumo-touch exit at about −1.5 to −1.7 × the sized 2 ATR risk.
+
+### What the losers have in common
+
+- **M15/M30 (358 of the 456): entries against a stalled or opposing H4/D1.** Big losers are entered
+  close to the H4 cloud: 723 of the 845 trades within 1 ATR(H4) of it are H1 stand-in trades taken on
+  a flat H4. They are also entered with price hugging the D1 tenkan, or with D1 not aligned. Two
+  contexts lose in every year 2023, 2024, 2025 and 2026:
+  - price ≤ 1 ATR(H4) beyond the H4 cloud: blocked trades' PF 0.72 / 0.88 / 0.91 / 0.84;
+  - price < 0.7 ATR(D1) beyond the D1 tenkan: PF 0.63 / 0.82 / 0.98 / 0.89.
+
+  Both thresholds sit on plateaus (H4 cloud 0.5–1.5 ATR, D1 tenkan 0.5–0.7 ATR). Neither pattern
+  appears on the H1 and H4 tiers.
+- **H1/H4 (98): over-stretched entries.** Their worst losses come more than 4.5 ATR(H4) beyond the
+  H4 kijun, often with no key line left ahead (all-time highs). An example is the −260 $/oz H4 long
+  of 2025-10-17 at the gold top. Trades above that stretch: 87, PF 0.39, worse in three of four years.
+  Stretch on D1 is *not* bad: a large D1 extension is strong trend and wins.
+- "D1/W1 not aligned" separates strongly overall, but much of it is shorts in the 2023–25 gold bull.
+  It turns positive in 2026.
+
+### Filters re-simulated through the gate (thresholds read on 2023–26)
+
+| Config | 2023 | 2024 | 2025 | 2026 | PF | $/oz | Trades | $100: ruined / below / median | $1,000: ruined / below / median |
+|---|---|---|---|---|---|---|---|---|---|
+| live VPS (§75 defaults) | 1.01 | 1.10 | 1.44 | 1.71 | 1.42 | +7,927 | 4,790 | 22% / 47% / $142 | 1% / 38% / $7,917 |
+| A M15/M30: ≤ 1 ATR(H4) beyond H4 cloud | 1.00 | 1.23 | 1.64 | 1.67 | 1.51 | +7,620 | 4,107 | 22% / 32% / $1,059 | 1% / 26% / $18,064 |
+| B M15/M30: < 0.7 ATR(D1) beyond D1 tenkan | 1.03 | 1.21 | 1.69 | 1.81 | 1.58 | +8,409 | 4,039 | 21% / 35% / $696 | 1% / 25% / $16,442 |
+| C M15/M30: > 1 ATR(D1) wrong side of D1 cloud | 1.06 | 1.09 | 1.65 | 1.82 | 1.54 | +7,966 | 4,029 | 24% / 43% / $495 | 1% / 28% / $14,790 |
+| D H1/H4: > 4.5 ATR(H4) beyond H4 kijun | 0.99 | 1.10 | 1.45 | 1.74 | 1.44 | +8,026 | 4,712 | 21% / 41% / $268 | 0% / 38% / $10,652 |
+| E no H1 stand-in (as a gate) | 1.02 | 1.14 | 1.66 | 1.73 | 1.52 | +6,722 | 3,590 | 24% / 43% / $150 | 1% / 31% / $14,796 |
+| A + B + D | 1.02 | 1.24 | 1.71 | 1.81 | 1.59 | +7,982 | 3,846 | 13% / 25% / $1,084 | 0% / 25% / $16,400 |
+| A + B + C + D | 1.03 | 1.25 | 1.77 | 2.06 | 1.70 | +8,657 | 3,515 | 12% / 22% / $1,380 | 0% / 22% / $16,730 |
+| §85 `d1_all` (D1 aligned, every tier) | 1.09 | 1.32 | 1.88 | 2.73 | 1.92 | +7,675 | 2,511 | 19% / 25% / $498 | 1% / 18% / $17,514 |
+| §85 `d1_all` + A + D | 1.07 | 1.35 | 1.91 | 2.89 | 1.98 | +7,704 | 2,383 | **9% / 19% / $1,051** | **0% / 15% / $18,662** |
+
+Rolling accounts: 68 starts every 14 days, 12 months each, at the live risk bands.
+
+### Holdout 2017–2022, rules frozen (`data/XAUUSD-long.pkl`)
+
+| Config | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | PF | $/oz | Trades |
+|---|---|---|---|---|---|---|---|---|---|
+| live VPS | 0.91 | 0.93 | 0.87 | 0.81 | 0.91 | 0.96 | 0.88 | −1,582 | 7,078 |
+| A + B + C + D | 1.03 | 0.93 | 1.02 | 0.82 | 1.08 | 0.97 | 0.94 | −584 | 4,671 |
+| §85 `d1_all` | 1.06 | 1.22 | 1.03 | 0.87 | 1.44 | 1.08 | **1.04** | +233 | 2,635 |
+| §85 `d1_all` + A + D | 1.03 | 1.18 | 1.01 | 0.88 | 1.39 | 1.08 | 1.04 | +199 | 2,557 |
+
+MN1 key lines exist only from 2021 in this file, so before then the baseline is not exactly the live
+EA. Compare the rows with each other, not with §84.
+
+### Reading
+
+- **The losses are an HTF-trend problem.** Most of the money is lost by M15/M30 trades taken while
+  H4 and D1 are flat or against the trade, and by H1/H4 trades taken after a long H4 run.
+- **Every rule cuts the holdout loss, and none adds a new edge there.** A–D are each better than live
+  on 2017–22. Their combination still loses (PF 0.94).
+- **D1 alignment on every tier (§85 `d1_all`, already an experiment EA) is the strongest single HTF
+  filter.** It is the only one above PF 1 on the holdout. B and C are partial versions of it and add
+  nothing once it is on.
+- **A (H4-cloud proximity) and D (H4 stretch cap) on top of `d1_all`:** on 2023–26 they halve the
+  $100 ruin rate (19% → 9%) and lift PF 1.92 → 1.98. On the holdout they change nothing (1.04 →
+  1.04). They are risk trims, not proven edge.
+- Every threshold was read on 2023–26. The holdout is the only clean check, and a forward or MT5
+  real-tick test is still needed.
+
+### Experiment EA (same day, user instruction)
+
+**File:** `experimental-htf-loss-filters-vps-ea.mq5`, **magic `20260900`**. **Parent:**
+`ichimoku-h4-m1-vps-ea.mq5` as of 2026-12-10 (§75 key-level TP, Telegram, New York time), copied
+whole. The live file was not touched: apart from the header box, the new inputs, the two functions and
+the two hooks, the only line that differs is the magic number.
+
+Inputs (`input group "HTF loss filters (notes §86)"`). Every filter off = the parent's logic exactly.
+
+| Input | Default | What it does |
+|---|---|---|
+| `InpHTFD1AllTiers` | true | every tier needs `DailyAlign()` with the trade (§85's rule, vps-sim `d1_all`). Placed right after the H4-tier D1 filter, so it gates reversals too, as simulated |
+| `InpHTFH4CloudGap`, `…ATR`, `…MaxTier` | true, 1.0, 2 | rule A: tiers up to M30 blocked unless the bid is more than 1 × ATR(H4) beyond the H4 cloud's far edge in the trade's direction (inside the cloud or on the wrong side blocks too) |
+| `InpHTFStretchCap`, `…ATR`, `…MinTier` | true, 4.5, 3 | rule D: H1 and H4 blocked when the bid is more than 4.5 × ATR(H4) beyond the H4 kijun |
+| `InpHTFD1Tenkan`, `…ATR` | false, 0.7 | rule B, for tiers up to `InpHTFD1MaxTier` (2) |
+| `InpHTFD1Cloud`, `…ATR` | false, 1.0 | rule C, same tiers |
+
+Rules A to D are read on the last closed H4 or D1 bar (cloud under the bar, kijun, tenkan; ATR(14) from
+the §75 key-level handles) and the bid, as in the simulation. A value that cannot be read never blocks.
+They sit after the §75 reversal and re-entry-lock checks: a blocked tier is skipped and a smaller tier
+may still open, as in vps-sim's `gate`. A block prints one journal line per tier, side and H4 bar
+(`GOLDm# M15 buy blocked (§86): H4 cloud gap 0.42 ATR(H4) <= 1.00`); no Telegram, no notification.
+
+Defaults = the "§85 `d1_all` + A + D" row above. B and C are off because they added nothing once D1
+alignment is on.
+
+**Status:** passes `mq5check.py`. Simulated only, through the simulator switches (`d1_all`, `gate`), not
+this file. Not compiled in MetaEditor, not run in the MT5 tester.
