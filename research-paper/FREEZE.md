@@ -71,3 +71,13 @@ A tag is not created in the cloud session that wrote this file: it pushes only t
 |---|---|---|---|---|
 | 2026-12-09 | `059b7140dcfb906258b4dbb785726067de1b513fde483c3da28f536da166fb9d` | `59ed261ab73091c8c3bef4ce949b678183fe1c10` | Notes §80–§82 switches (made before this date), plus the paper switches `td_top`, `no_h1s`, `no_d1` and `cloud_mode` (§84), all off by default | Same 26,604 trades as the frozen file, 2010–2026, fixed lot (`utilities/paper/runs.py --regress`); `RESULTS.md` |
 | 2026-12-09 | `e9b863a8c9501608864578213270209e6e51b4d0ed96a575810255798a3e0441` | `f5ccb48992ce6e9737b2924682c8ebe98d3c5a24` | Switch `d1_all` (trend-only scope, RESULTS.md), off by default | Same 26,604 trades as the frozen file, re-run |
+
+## 7. S1T, the gold-trend system (frozen 2026-12-10)
+
+The author scoped the paper to trending gold markets (2026-12-09). S1T is that scope's EA. It is S1 plus `InpD1TrendAllTiers` (default true): every tier needs D1 aligned with the trade. The simulator equivalent is `d1_all`. It is a new file in `experiments/`, so the live VPS build is unchanged. From this date on the file is never edited; a change makes a new file with a new hash.
+
+| ID | File | Lines | SHA-256 | git blob | Magic |
+|---|---|---|---|---|---|
+| **S1T** | `experiments/experimental-gold-trend-d1-all-tiers-vps-ea.mq5` | 1304 | `bc91e3a96549434a609aa353ad16ebdf9ff094f2b9f0fc8c189aa21d77585b0a` | `2dd17f251dadd4ece860197186d425a6ec765580` | 20260899 |
+
+The changes from the S1 file are the header box, one input, one entry-gate line (`if(InpD1TrendAllTiers && DailyAlign(s) != st) continue;`, after the H4-tier D1 filter) and the magic number (`diff`, checked 2026-12-10). With `InpD1TrendAllTiers = false` the trading logic is S1's. Verified: passes `mq5check.py`. Not compiled in MetaEditor, not run in MT5. The trend scope was chosen after the 2010–2023 holdout had been examined, so the forward test (`FORWARD-TEST-PROTOCOL.md`, arm F1T, primary hypothesis H1T) is its clean test.
