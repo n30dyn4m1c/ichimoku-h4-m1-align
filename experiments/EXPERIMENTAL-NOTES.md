@@ -9928,3 +9928,21 @@ Choppy months, 1-month runs: June 2025 0.36x (§89) against no trades (§92); Au
 **Checked:** `mq5check.py` OK; compiled locally, 0 errors, 0 warnings; MT5 tester runs equal the tuning harness to the cent. Real-tick runs pending. Not run live. **Limits:** overlapping windows, about a year of one instrument, gains concentrated in October 2025 and January, June and November 2026; gaps can pass a stop.
 
 **Review points on §88-89 checked the same day (Neon), none implemented:** reading key lines before the cache reset in `DetectBrokerTP()`, the late-candle lock date and the unneeded ATR read in `KLReleaseLock()` are real but changed no trade in 2025 or 2026. A stored profit-floor lock is restored even with the floor switched off. Reversals before the D1 gate did better in 10 of 21 start months; D1 off in 7 of 21.
+
+## 93. Do PO3 levels turn gold? A test against shifted grids (2026-12-11)
+
+**Question (user):** price tends to trade to the larger PO3 levels and reverse, as in the sell-off of 10-11 December to 3645 (5 x 729).
+
+**Method:** XM `GOLDm#` M5 bars, 2023-01-03 to 2026-12-10. Levels as in `po3-levels.mq5`: multiples of 27, 81, 243 and 729 whole dollars. A touch counts when price comes from at least the target distance away; it is a reversal if price then moves the target distance back before the same distance through. The comparison is every other grid of the same spacing, shifted (26, 80, 242 and 242 shifts). Script: `utilities/po3-test/po3_levels_test.c`.
+
+| Grid | Target 1 x daily range, 2023 on: PO3 | Other grids | Others as good or better | Since Oct 2025: PO3 | Other grids | Others as good or better |
+|---|---:|---:|---:|---:|---:|---:|
+| 27 | 44.5% of 966 | 44.7% | 58% | 44.0% of 582 | 44.5% | 96% |
+| 81 | 45.5% of 332 | 44.6% | 35% | 45.7% of 199 | 44.4% | 14% |
+| 243 | 50.4% of 125 | 44.5% | 5% | 48.6% of 70 | 44.3% | 20% |
+| 729 | 45.9% of 37 | 44.0% | 39% | 48.1% of 27 | 43.7% | 28% |
+
+- **No reliable edge.** Price reversed at PO3 levels about as often as at shifted grids, also at 0.25 and 0.5 of the daily range. The 243 grid is the only hint; with about 40 comparisons, one or two this good are expected by chance.
+- **729 has too few touches to judge** (four or five levels in the price range).
+- Swing highs and lows were not clearly closer to PO3 levels either (the best case again 243: 3% of shifted grids as close in 435 swings since 2023, but 24% since October 2025).
+- The 11 December reaction at 3645 is not in the data. Nothing was added to any EA.
