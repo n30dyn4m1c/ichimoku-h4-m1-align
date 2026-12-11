@@ -9843,4 +9843,4 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 - **Change:** the §89 fix in this build's `KLLine()`: W1/MN1 lines are skipped while `BarsCalculated()` is 0 or less (`InpSkipUnreadyKL`, `false` = previous behaviour). A pass slower than `InpSlowPassWarnSec` (10 s) is logged. Trading rules unchanged; no §79, §83 or §85–§87.
 - **Effect:** the EA decides every minute, not every 3 minutes or more, so live entries, exits and trailing can differ from what this build did before, and come closer to the tester's.
 - **Verified:** passes `mq5check.py`; compiled in local MetaEditor and on the VPS (0 errors, 0 warnings); order-stubbed run on the live feed: 6 passes of 0–1 ms, one every minute. Not run in the strategy tester.
-- **Deployment (user instruction, 2026-12-11):** staged on the VPS, to be swapped in once the account is flat.
+- **Deployment (user instruction, 2026-12-11):** swapped in when the account was flat; terminal stopped 04:34:06, EA loaded 04:37:15 UTC, 0 positions. Previous files kept as `*.bak-20261211-pre-s90`.

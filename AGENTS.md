@@ -28,10 +28,11 @@ A cloud session has no MetaEditor, no MT5 Strategy Tester and no test suite;
 ## The two main builds
 
 - `ichimoku-h4-m1-vps-ea.mq5` — the live VPS build, magic `20260858`.
-  **Since 2026-12-11 03:43 UTC the VPS runs the older
-  `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5` instead** (rolled
-  back on the user's instruction while the §88 stall is investigated, notes
-  §89). The repo file is still §88: do not redeploy it unasked.
+  **Since 2026-12-11 04:37 UTC the VPS runs
+  `experiments/experimental-pre88-stall-fix-vps-ea.mq5` instead** (the
+  pre-§88 build plus the stall fix, on the user's instruction, notes
+  §89–90). The repo file is still §88, stall included: do not redeploy it
+  unasked.
 - `ichimoku-h4-m1-mt5pc-ea.mq5` — its desktop twin, magic `20260860`.
   Editable, but kept in step with the VPS build (next section).
 

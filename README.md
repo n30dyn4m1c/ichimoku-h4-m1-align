@@ -59,7 +59,9 @@ Both builds carry their own magic number, so they can run on the same account
 >   errors, 0 warnings) **until 2026-12-11 03:33 UTC, when it was rolled back**
 >   on the user's instruction to the previous live build
 >   (`archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5`, without §79, §83,
->   §85–§87) while its key-level stall is investigated; notes §89.
+>   §85–§87) while its key-level stall is investigated; since 04:37 UTC that build
+>   runs with the stall fix
+>   (`experiments/experimental-pre88-stall-fix-vps-ea.mq5`); notes §89–90.
 >
 > ### 🕗 New York time on alerts — VPS build (added 2026-12-09)
 >
