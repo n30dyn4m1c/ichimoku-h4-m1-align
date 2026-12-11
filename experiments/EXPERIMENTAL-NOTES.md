@@ -9835,3 +9835,12 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 **Rollback (user instruction):** the VPS was returned to `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5` (the build live until 2026-12-10; restored from `*.bak-20261210-pre-s87`, §88 kept as `*.bak-20261211-s88-revert`). Account flat; EA down 03:33:54 to 03:43:54 UTC. That build has no §85/§86 filters and still stalls about 3 minutes per pass: its first trade (M30 sell, 03:50:10) got its take-profit 187 s after entry.
 
 **Verified:** passes `mq5check.py`; compiled in local MetaEditor (0 errors, 0 warnings); timed as above. **Not done:** strategy-tester run, VPS run.
+
+## 90. Key-level stall fix for the pre-§88 live build (2026-12-11)
+
+**File:** `experiments/experimental-pre88-stall-fix-vps-ea.mq5`, a fork of `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5` (the build back on the VPS since the §89 rollback). **It keeps the live magic `20260858` on purpose:** it replaces the VPS EA and must manage its positions. Never run it beside another `20260858` EA. Root builds and the archive are not changed.
+
+- **Change:** the §89 fix in this build's `KLLine()`: W1/MN1 lines are skipped while `BarsCalculated()` is 0 or less (`InpSkipUnreadyKL`, `false` = previous behaviour). A pass slower than `InpSlowPassWarnSec` (10 s) is logged. Trading rules unchanged; no §79, §83 or §85–§87.
+- **Effect:** the EA decides every minute, not every 3 minutes or more, so live entries, exits and trailing can differ from what this build did before, and come closer to the tester's.
+- **Verified:** passes `mq5check.py`; compiled in local MetaEditor and on the VPS (0 errors, 0 warnings); order-stubbed run on the live feed: 6 passes of 0–1 ms, one every minute. Not run in the strategy tester.
+- **Deployment (user instruction, 2026-12-11):** staged on the VPS, to be swapped in once the account is flat.
