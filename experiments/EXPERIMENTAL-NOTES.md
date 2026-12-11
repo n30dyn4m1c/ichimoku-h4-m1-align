@@ -9811,3 +9811,27 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
   - **MetaEditor64 (local Wine MT5):** both `ichimoku-h4-m1-vps-ea.mq5` (3,765 ms) and `ichimoku-h4-m1-mt5pc-ea.mq5` (3,642 ms) compiled with **0 errors, 0 warnings**.
   - **Deployed to the VPS 2026-12-10 (user instruction):** compiled on the VPS with 0 errors, 0 warnings; terminal restarted with no open positions; EA loaded 06:23 UTC, `Telegram: ON`, startup heartbeat written. Previous files kept on the VPS as `*.bak-20261210-pre-s87`. This replaced the `-archived20261208` build, so §79 and §83 went live with it. `MQL5/Files/telegram.txt` now exists there as the fallback.
   - **Not yet done:** full-year `Model=4` real-tick confirmation, and 2024/pre-2023 XM MT5 runs.
+
+## 89. Key-level stall: one pass of the live EA took 12 minutes (2026-12-11)
+
+**File:** `experiments/experimental-keylevel-stall-fix-vps-ea.mq5` (magic `20260902`), a fork of the §88 VPS build. **Main builds not changed.**
+
+**Why there was no trade on 2026-12-10/11:** the §85 D1 rule and the §86 H4-cloud-gap rule blocked every signal (`investigations/2026-12-11-vps-selloff-no-fire.md`). The VPS journal confirms the §86 part: M15 and M30 sells blocked at gaps of -1.46 to -0.91 ATR(H4), where more than +1.00 is needed. The stall below did not cause the missing trades, but it makes every action late.
+
+**The stall.** XM serves 36 monthly bars of `GOLDm#`; the MN1 Ichimoku needs 52, so it never calculates. In a live EA each `CopyBuffer()` on it blocks for 46.5 s and then fails (error 4806), while `BarsCalculated()` returns -1 at once. Everything in `OnTick()` waits: entries, exits, break-even and trail.
+
+| Build | Evidence | One pass |
+|---|---|---|
+| §75 build (VPS, 2026-12-02 to 12-10) | deals on exact multiples of 186 s | at least 4 reads = 186 s |
+| §88 build (VPS) | heartbeat stuck from 02:41:53 to 02:54:17 UTC; M30 and M15 log lines of one pass 186 s apart | 744 s |
+| §88 logic, orders stubbed, local MT5, live feed | timed | **744.084 s** = 16 reads |
+| §89, orders stubbed, local MT5, live feed | timed, 6 passes | 103 ms first, then under 1 ms |
+
+- **§75 introduced it; §88 made it worse.** §88's `ResetBarCache()` reads the four MN1 lines again at the start of every pass, and its cache does not remember a failed read, so each later use blocks again.
+- **Backtests do not show it:** the Strategy Tester does not wait, so tester results assume an EA that acts every minute.
+- **The fix:** `ReadyHandle()` skips a W1/MN1 handle while `BarsCalculated()` is 0 or less (`InpSkipUnreadyKL`, `false` = as §88), and `OnTick()` logs a pass slower than `InpSlowPassWarnSec` (10 s), at most hourly. Those lines never had a value, so the trading rules are the same.
+- **The desktop build has the same code** and needs the same fix.
+
+**Rollback (user instruction):** the VPS was returned to `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5` (the build live until 2026-12-10; restored from `*.bak-20261210-pre-s87`, §88 kept as `*.bak-20261211-s88-revert`). Account flat; EA down 03:33:54 to 03:43:54 UTC. That build has no §85/§86 filters and still stalls about 3 minutes per pass: its first trade (M30 sell, 03:50:10) got its take-profit 187 s after entry.
+
+**Verified:** passes `mq5check.py`; compiled in local MetaEditor (0 errors, 0 warnings); timed as above. **Not done:** strategy-tester run, VPS run.

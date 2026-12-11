@@ -42,6 +42,8 @@ template <class T> struct DynArr { std::vector<T> v; T &operator[](int i) { retu
 
 template <class A> int CopyRates(string, ENUM_TIMEFRAMES, datetime, datetime, A &);
 template <class A> int CopyBuffer(int, int, int, int, A &);
+inline int BarsCalculated(int){return 0;}
+inline ulong GetTickCount64(){return 0;}
 template <class A> bool ArraySetAsSeries(A &, bool);
 template <class A> int ArraySize(A &);
 int iIchimoku(string, ENUM_TIMEFRAMES, int, int, int);

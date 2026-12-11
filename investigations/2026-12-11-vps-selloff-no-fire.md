@@ -7,6 +7,12 @@
 
 ---
 
+> **Follow-up, checked on the VPS the same day (notes §89):** the conclusion
+> holds: the §85/§86 filters blocked the trades, and the expected §86 log lines
+> are in the VPS journal. Finding 3.3 was wrong to expect that §88 had cured the
+> 186 s stall. It made it worse (744 s per pass). The cause is blocking reads
+> of the monthly Ichimoku, not Wine or CPU load.
+
 ## 1. Executive Summary — Working As Designed in §88
 
 Checking the live **`§88` build** (`e4c7e67`) against live `XMGlobal-MT5 5` `GOLDm#` M1–MN1 bars, tick spreads, and account deal/order history on local MT5 confirms that **the live VPS EA did not miss a trade — every phase of last night's selloff was intentionally blocked by the active §85 and §86 filters**:

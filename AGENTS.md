@@ -28,6 +28,10 @@ A cloud session has no MetaEditor, no MT5 Strategy Tester and no test suite;
 ## The two main builds
 
 - `ichimoku-h4-m1-vps-ea.mq5` — the live VPS build, magic `20260858`.
+  **Since 2026-12-11 03:43 UTC the VPS runs the older
+  `archives/ichimoku-h4-m1-vps-ea-archived20261208.mq5` instead** (rolled
+  back on the user's instruction while the §88 stall is investigated, notes
+  §89). The repo file is still §88: do not redeploy it unasked.
 - `ichimoku-h4-m1-mt5pc-ea.mq5` — its desktop twin, magic `20260860`.
   Editable, but kept in step with the VPS build (next section).
 
@@ -159,7 +163,7 @@ grep -hoE '^(int|input +int|const +int) +MAGIC[A-Z_0-9]* *= *[0-9]+' \
   *.mq5 experiments/*.mq5 | grep -oE '[0-9]+$' | sort | uniq -c | sort -rn
 ```
 
-The highest in use is `20260901` (§87, as of 2026-12-10); re-run the command
+The highest in use is `20260902` (§89, as of 2026-12-11); re-run the command
 rather than trusting this line. Known shared numbers, flagged ⚠️ in the
 README: `20260848`, `20260850`, `20260851`, `20260854` (sibling experiments),
 and `20260858`, which three cloud-bias experiments share with the live VPS
