@@ -9847,7 +9847,7 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 
 ## 91. Backtests of the stall-fixed builds, H4-cloud filter on and off (2026-12-11)
 
-**What:** MT5 Strategy Tester, XM `GOLDm#`, M1, **1-minute OHLC**, 1:1000, 2025 full year and 2026 to 12-10. §89 with `InpHTFH4CloudGap` true / false, and the pre-§88 build (§90). §89 with the filter on gives the same 2026 $100 result as §87 (+16,215.04, 543 trades), so the stall fix does not change tester results. Real-tick runs (`Model=4`) pending.
+**What:** MT5 Strategy Tester, XM `GOLDm#`, M1, **1-minute OHLC**, 1:1000, 2025 full year and 2026 to 12-10. §89 with `InpHTFH4CloudGap` true / false, and the pre-§88 build (§90). §89 with the filter on gives the same 2026 $100 result as §87 (+16,215.04, 543 trades), so the stall fix does not change tester results. Real ticks (`Model=4`, 99% quality), filter on, 2026, $100: +15,841, 66.0% worst fall, 540 trades, close to the 1-minute result. The other real-tick runs were cancelled when the user narrowed the work to the volatile period (§92).
 
 | Build | Year | Deposit | Net $ | PF | Worst % fall | % at largest $ fall | Trades |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -9879,3 +9879,41 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 - **The H4-cloud filter hardly matters** once D1 alignment is required for every tier (3 to 21 trades a year). Kept on.
 - **The start date decides the result:** from January 2026 every version made over $14,000; from February to September 2026 §89 with the filter on ended between -$19 and +$816.
 - **Deployed (user instruction):** §89 with the filter on and the live magic `20260858`, account flat, terminal stopped 04:45:47, EA loaded 04:48:56 UTC. Compiled on the VPS with 0 errors, 0 warnings. Previous files kept as `*.bak-20261211-pre-s89`.
+
+## 92. Volatile gold: risk settings for large moves both ways (2026-12-11)
+
+**File:** `experiments/experimental-volatile-gold-vps-ea.mq5` (magic `20260903`), parent §89. Not deployed.
+
+**User's goal:** gold is volatile, with a large sell-off or bull run expected; leave the quiet years out, maximise profit, avoid huge losses.
+
+**Which period is volatile:** the average daily range of XM `GOLDm#` was about 1.5% from January to September 2025 (April and May: 2.6% and 2.4%) and about 2.7% in 2026 (14.3% on the worst day of January).
+
+**Method:** MT5 optimizer, 1-minute OHLC, $200, two-month windows started every half month, each with fresh EA state. *Tuned* on 11 windows in January to July 2026. *Checked* on 6 windows in August to December 2026 and 4 in April to May and October to December 2025. The harness reproduced §87's +16,215.04 exactly. About 4,500 passes: 64 single changes, 220 random combinations of 14 inputs, then risk levels.
+
+**Change:** two defaults, no new rules. `InpRiskScale` 1.0 → 0.75 and `InpDisasterATRMult` 8.0 → 4.0.
+
+Real ticks, $217, 17 windows in 2026 (multiples of the starting balance):
+
+| Risk / stop | Geometric mean | Median | Worst | Best | Average worst % fall | Windows with a 60%+ fall |
+|---|---:|---:|---:|---:|---:|---:|
+| §89 (1.0 / 8 ATR) | 2.01x | 1.61x | 0.68x | 35.0x | 49% | 5 |
+| **§92 (0.75 / 4 ATR)** | 1.80x | 1.49x | 0.77x | 16.3x | 38% | **0** |
+| 0.6 / 4 ATR | 1.65x | 1.40x | 0.82x | 10.1x | 31% | 0 |
+| 0.5 / 4 ATR | 1.55x | 1.32x | 0.86x | 7.2x | 27% | 0 |
+
+The volatile 2025 windows (1-minute OHLC): §89 1.75x, worst 0.56x, 4 of 4 fell 60%+; §92 1.88x, worst 1.02x, 2 of 4.
+
+One run, $217, 2026-01-01 to 12-10, real ticks: §89 +15,388, worst fall 65.5%; §92 +13,031, worst fall 52.8%.
+
+**Findings**
+
+- **Most of the tuning gains were not real.** A 2 ATR H4-cloud gap, no H1 bias and others gained up to 23% on the tuning windows and nothing on the checks. They were left out.
+- **The stop change is mainly crash protection**, not extra profit: 4, 5, 6 and 8 ATR give nearly the same results. 3.5 ATR and tighter lose on August to December 2026, so do not go below 4. 4 was picked after seeing the check windows.
+- **Why it matters:** size is set on a 2 ATR stop, so at 8 ATR an H4 trade meant to risk 20% loses about 80% of equity at its broker stop. At 0.75 / 4 ATR it is about 30%. Gaps can still go past a stop.
+- **Daily equity cut-offs, weekly loss limits and drawdown risk cuts mostly lowered results**: they stop trading near the low of a pullback.
+- **D1 rule off:** better in the tuning windows (3.13x against 2.81x), worse in August to December 2026 (0.93x against 1.23x), larger falls. Kept on.
+- **Re-entry lock kept.** It can last for months (in the 2026 test, buys were blocked from 24 August until a W1 close above 4680.74). Removing it or letting it expire after 30 days or less lowered results; a 45-day expiry changed nothing. It depends on only a few events.
+- **The gains are concentrated in a few months.** January 2026 starts made 15 to 16x; August to September starts ended around break-even. From 15 March to 15 May 2026 it took no trades at all.
+- **Limits:** windows overlap, one year of one instrument, no slippage model. Compiled locally (0 errors, 0 warnings), passed `mq5check.py`, run in the MT5 tester. Not run live.
+
+**Review points on §88–89 checked the same day (Neon), none implemented:** reading key lines before the cache reset in `DetectBrokerTP()`, the late-candle lock date and the unneeded ATR read in `KLReleaseLock()` are real but changed no trade in 2025 or 2026. A stored profit-floor lock is restored even with the floor switched off. Reversals before the D1 gate did better in 10 of 21 start months; D1 off in 7 of 21.

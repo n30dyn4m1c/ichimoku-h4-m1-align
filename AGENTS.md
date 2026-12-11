@@ -164,7 +164,7 @@ grep -hoE '^(int|input +int|const +int) +MAGIC[A-Z_0-9]* *= *[0-9]+' \
   *.mq5 experiments/*.mq5 | grep -oE '[0-9]+$' | sort | uniq -c | sort -rn
 ```
 
-The highest in use is `20260902` (§89, as of 2026-12-11); re-run the command
+The highest in use is `20260903` (§92, as of 2026-12-11); re-run the command
 rather than trusting this line. Known shared numbers, flagged ⚠️ in the
 README: `20260848`, `20260850`, `20260851`, `20260854` (sibling experiments),
 and `20260858`, which three cloud-bias experiments share with the live VPS
