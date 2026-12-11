@@ -9925,7 +9925,17 @@ Choppy months, 1-month runs: June 2025 0.36x (§89) against no trades (§92); Au
 - **Daily equity cut-offs, weekly loss limits and drawdown risk cuts** mostly lowered results. **D1 rule off** lost money in August to December 2026. **Stops of 3.5 ATR or tighter** did worse there too.
 - **Re-entry lock kept.** It can last for months (buys blocked from 24 August 2026 until a W1 close above 4680.74 in a full-year test), but removing it or letting it expire within 30 days lowered results.
 
-**Checked:** `mq5check.py` OK; compiled locally, 0 errors, 0 warnings; MT5 tester runs equal the tuning harness to the cent. Real-tick runs pending. Not run live. **Limits:** overlapping windows, about a year of one instrument, gains concentrated in October 2025 and January, June and November 2026; gaps can pass a stop.
+**Checked:** `mq5check.py` OK; compiled locally, 0 errors, 0 warnings; MT5 tester runs equal the tuning harness to the cent; real ticks below. Not run live. **Limits:** overlapping windows, about a year of one instrument, gains concentrated in October 2025 and January, June and November 2026; gaps can pass a stop.
+
+**Real ticks** (`Model=4`, $217 at the start of each period, no withdrawals; 1-minute OHLC result in brackets):
+
+| Period (2026) | §89: net | §89: worst fall | §92: net | §92: worst fall |
+|---|---:|---:|---:|---:|
+| May to July | +310.67 (+315.92) | 55.8% | +206.83 (+210.11) | 34.9% |
+| July to September | -177.39 (-176.37) | 88.8% | -29.36 (-30.52) | 33.3% |
+| October to 9 December | +223.08 (+270.95) | 69.2% | +225.51 (+221.93) | 42.0% |
+
+The pass mark for July to September, set before the run: a loss of about $30, a worst fall under 50% and far better than §89. It passed.
 
 **Review points on §88-89 checked the same day (Neon), none implemented:** reading key lines before the cache reset in `DetectBrokerTP()`, the late-candle lock date and the unneeded ATR read in `KLReleaseLock()` are real but changed no trade in 2025 or 2026. A stored profit-floor lock is restored even with the floor switched off. Reversals before the D1 gate did better in 10 of 21 start months; D1 off in 7 of 21.
 
