@@ -9880,40 +9880,51 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 - **The start date decides the result:** from January 2026 every version made over $14,000; from February to September 2026 §89 with the filter on ended between -$19 and +$816.
 - **Deployed (user instruction):** §89 with the filter on and the live magic `20260858`, account flat, terminal stopped 04:45:47, EA loaded 04:48:56 UTC. Compiled on the VPS with 0 errors, 0 warnings. Previous files kept as `*.bak-20261211-pre-s89`.
 
-## 92. Volatile gold: risk settings for large moves both ways (2026-12-11)
+## 92. Trend-only trading with capped risk, for 1-3 month runs (2026-12-11)
 
 **File:** `experiments/experimental-volatile-gold-vps-ea.mq5` (magic `20260903`), parent §89. Not deployed.
 
-**User's goal:** gold is volatile, with a large sell-off or bull run expected; leave the quiet years out, maximise profit, avoid huge losses.
+**User's goal:** large gold moves both ways are expected. Trade only while a trend is on and stay out otherwise; runs of 1 to 3 months with withdrawals in between; high profit without huge losses. The quiet years are left out.
 
-**Which period is volatile:** the average daily range of XM `GOLDm#` was about 1.5% from January to September 2025 (April and May: 2.6% and 2.4%) and about 2.7% in 2026 (14.3% on the worst day of January).
+**Changes**
 
-**Method:** MT5 optimizer, 1-minute OHLC, $200, two-month windows started every half month, each with fresh EA state. *Tuned* on 11 windows in January to July 2026. *Checked* on 6 windows in August to December 2026 and 4 in April to May and October to December 2025. The harness reproduced §87's +16,215.04 exactly. About 4,500 passes: 64 single changes, 220 random combinations of 14 inputs, then risk levels.
+| Input | §89 | §92 | Effect |
+|---|---:|---:|---|
+| `InpTrendADXMin` (new) | - | 25 | D1 ADX(14) of the last closed bar must be at least this, with its DI on the trade's side. Placed after the D1 Ichimoku gate, so it gates reversals too. 0 = off |
+| `InpMaxOpenRiskPct` | 0 | 30 | All open trades together risk at most 30% of equity at their broker stops |
+| `InpDisasterATRMult` | 8 | 4 | Broker stop twice as near |
 
-**Change:** two defaults, no new rules. `InpRiskScale` 1.0 → 0.75 and `InpDisasterATRMult` 8.0 → 4.0.
+The heartbeat file gets a `trend=` line, and a signal blocked by the daily trend is logged once a day.
 
-Real ticks, $217, 17 windows in 2026 (multiples of the starting balance):
+**This replaces the first §92 version** (commit of the same day: `InpRiskScale` 0.75, 4 ATR stop, no cap). Its check windows had **no July 2026 start**, so "no start fell 60% or more" was wrong: from 1 July, $200 went to $76 (70% fall). Cause: on 17 and 29 July the H4, H1, M30 and M15 tiers all sold within minutes, four trades on one move, and each group lost about 40% of the account. That is why the total is now capped.
 
-| Risk / stop | Geometric mean | Median | Worst | Best | Average worst % fall | Windows with a 60%+ fall |
-|---|---:|---:|---:|---:|---:|---:|
-| §89 (1.0 / 8 ATR) | 2.01x | 1.61x | 0.68x | 35.0x | 49% | 5 |
-| **§92 (0.75 / 4 ATR)** | 1.80x | 1.49x | 0.77x | 16.3x | 38% | **0** |
-| 0.6 / 4 ATR | 1.65x | 1.40x | 0.82x | 10.1x | 31% | 0 |
-| 0.5 / 4 ATR | 1.55x | 1.32x | 0.86x | 7.2x | 27% | 0 |
+**Volatility:** average daily range of XM `GOLDm#` about 1.5% in January to September 2025 (April and May 2.6% and 2.4%), about 2.7% in 2026.
 
-The volatile 2025 windows (1-minute OHLC): §89 1.75x, worst 0.56x, 4 of 4 fell 60%+; §92 1.88x, worst 1.02x, 2 of 4.
+**Method:** MT5 optimizer, 1-minute OHLC, $200, fresh EA state per run, starts every half month from 2025-10-01, lengths 1, 2 and 3 months. At each new month, once flat, everything above the starting balance is withdrawn (`TesterWithdrawal`). Result = withdrawn + left, as a multiple of the start. About 14,000 passes in all.
 
-One run, $217, 2026-01-01 to 12-10, real ticks: §89 +15,388, worst fall 65.5%; §92 +13,031, worst fall 52.8%.
+| Starts Oct 2025 to Nov 2026 | §89 (live) | 0.75 risk | 30% cap | **30% cap + ADX 25 (§92)** |
+|---|---:|---:|---:|---:|
+| 1 month (28): median | 1.10x | 1.12x | 1.11x | 1.10x |
+| 1 month: worst | 0.22x | 0.38x | 0.64x | **0.75x** |
+| 1 month: fell 50% or more | 16 | 8 | 1 | **0** |
+| 3 months (24): median | 2.31x | 2.00x | 1.67x | 1.97x |
+| 3 months: geometric mean | 2.63x | 2.51x | 2.35x | 2.40x |
+| 3 months: worst | 0.18x | 0.33x | 0.50x | **0.59x** |
+| 3 months: fell 60% or more | 13 | 7 | 0 | **0** |
+| One run Oct 2025 to 9 Dec 2026: total / worst fall | 21.7x / 78% | - | 13.1x / 54% | 12.9x / 54% |
+
+Choppy months, 1-month runs: June 2025 0.36x (§89) against no trades (§92); August 2025 0.36x against no trades; July 2026 0.23x against 0.85x.
 
 **Findings**
 
-- **Most of the tuning gains were not real.** A 2 ATR H4-cloud gap, no H1 bias and others gained up to 23% on the tuning windows and nothing on the checks. They were left out.
-- **The stop change is mainly crash protection**, not extra profit: 4, 5, 6 and 8 ATR give nearly the same results. 3.5 ATR and tighter lose on August to December 2026, so do not go below 4. 4 was picked after seeing the check windows.
-- **Why it matters:** size is set on a 2 ATR stop, so at 8 ATR an H4 trade meant to risk 20% loses about 80% of equity at its broker stop. At 0.75 / 4 ATR it is about 30%. Gaps can still go past a stop.
-- **Daily equity cut-offs, weekly loss limits and drawdown risk cuts mostly lowered results**: they stop trading near the low of a pullback.
-- **D1 rule off:** better in the tuning windows (3.13x against 2.81x), worse in August to December 2026 (0.93x against 1.23x), larger falls. Kept on.
-- **Re-entry lock kept.** It can last for months (in the 2026 test, buys were blocked from 24 August until a W1 close above 4680.74). Removing it or letting it expire after 30 days or less lowered results; a 45-day expiry changed nothing. It depends on only a few events.
-- **The gains are concentrated in a few months.** January 2026 starts made 15 to 16x; August to September starts ended around break-even. From 15 March to 15 May 2026 it took no trades at all.
-- **Limits:** windows overlap, one year of one instrument, no slippage model. Compiled locally (0 errors, 0 warnings), passed `mq5check.py`, run in the MT5 tester. Not run live.
+- **ADX is a plateau, not one lucky value:** 24 to 35 give nearly the same results. 18 and below do nothing.
+- **It joins trends late.** On months not used for tuning (February, March, September 2025) it did worse than the cap alone: geometric mean 1.63x against 2.00x, worst 0.56x against 0.83x. March 2025: 1.11x against 1.70x.
+- **The cap is a dial:** 25 / 30 / 35 / 40 / 50% move growth and falls up together. From 35% some 3-month runs fall 60%+ again.
+- **Also tested as "is the trend on" checks:** rising ADX, 2 to 5 aligned days, D1 tenkan against kijun, D1 kijun slope, D1 future cloud, efficiency ratio, W1 side, no H1 bias. A D1 kijun slope over 10 days was the best of these in the volatile months but did nothing for the 2025 chop. Left out to avoid fitting.
+- **Banking:** on §89, withdrawing to the starting balance each month kept the median (2.31x against 2.41x over 3 months) and cut the mean (5.69x against 7.46x), since fewer gains compound. Banking at 1.5x raised the poorer quarter of 3-month runs from 1.29x to 1.58x.
+- **Daily equity cut-offs, weekly loss limits and drawdown risk cuts** mostly lowered results. **D1 rule off** lost money in August to December 2026. **Stops of 3.5 ATR or tighter** did worse there too.
+- **Re-entry lock kept.** It can last for months (buys blocked from 24 August 2026 until a W1 close above 4680.74 in a full-year test), but removing it or letting it expire within 30 days lowered results.
 
-**Review points on §88–89 checked the same day (Neon), none implemented:** reading key lines before the cache reset in `DetectBrokerTP()`, the late-candle lock date and the unneeded ATR read in `KLReleaseLock()` are real but changed no trade in 2025 or 2026. A stored profit-floor lock is restored even with the floor switched off. Reversals before the D1 gate did better in 10 of 21 start months; D1 off in 7 of 21.
+**Checked:** `mq5check.py` OK; compiled locally, 0 errors, 0 warnings; MT5 tester runs equal the tuning harness to the cent. Real-tick runs pending. Not run live. **Limits:** overlapping windows, about a year of one instrument, gains concentrated in October 2025 and January, June and November 2026; gaps can pass a stop.
+
+**Review points on §88-89 checked the same day (Neon), none implemented:** reading key lines before the cache reset in `DetectBrokerTP()`, the late-candle lock date and the unneeded ATR read in `KLReleaseLock()` are real but changed no trade in 2025 or 2026. A stored profit-floor lock is restored even with the floor switched off. Reversals before the D1 gate did better in 10 of 21 start months; D1 off in 7 of 21.

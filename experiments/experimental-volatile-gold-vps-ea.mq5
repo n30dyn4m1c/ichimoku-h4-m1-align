@@ -1,11 +1,15 @@
 //+------------------------------------------------------------------+
-//| §92 EXPERIMENT: VOLATILE-GOLD RISK SETTINGS (magic 20260903).    |
+//| §92 EXPERIMENT: TREND-ONLY, CAPPED RISK (magic 20260903).        |
 //| Parent: experimental-keylevel-stall-fix-vps-ea.mq5 (§89).        |
-//| Tuned on Jan-Jul 2026 (daily range ~3%), checked on Aug-Dec 2026 |
-//| and the volatile months of 2025. Two defaults changed, no rules: |
-//|   * InpRiskScale       1.0 -> 0.75 (three quarters of the risk)  |
-//|   * InpDisasterATRMult 8.0 -> 4.0  (hard broker stop twice as near)|
-//| Set 1.0 and 8.0 for the §89 behaviour.                           |
+//| For 1-3 month runs with regular withdrawals, trading only while  |
+//| the daily trend is strong. Changes:                              |
+//|   * InpTrendADXMin     25   new: D1 ADX must be at least this,   |
+//|       with its DI on the trade's side (0 = off); reversals too   |
+//|   * InpMaxOpenRiskPct  0 -> 30   all open trades together        |
+//|       risk at most 30% of equity at their broker stops           |
+//|   * InpDisasterATRMult 8 -> 4    broker stop twice as near       |
+//|   * trend= line in the heartbeat file; daily trend-block log     |
+//| Set 0 / 0 / 8 for the §89 behaviour.                             |
 //+------------------------------------------------------------------+
 //+------------------------------------------------------------------+
 //| §89 EXPERIMENT: KEY-LEVEL STALL FIX (magic 20260902).            |
@@ -163,6 +167,10 @@ input bool   InpD1TrendAllTiers  = true;   // §85: require D1 alignment for EVE
 input int    InpMaxSpreadPoints  = 60;     // Max spread in points to allow entry (0 = no limit)
 input bool   InpM5Tier           = false;  // M5 tier opens trades (dropped 2026-09-23 — notes §48)
 
+input group  "Trend Strength (notes §92)"
+input double InpTrendADXMin      = 25.0;   // D1 ADX must be >= this with DI on the trade's side (0 = off, as §89)
+input int    InpTrendADXPeriod   = 14;     // D1 ADX period
+
 input group  "H1 Bias (lets the lower tiers trade when H4 is flat)"
 input ENUM_H1_BIAS_MODE InpH1BiasMode    = H1BIAS_FLAT_H4; // 0=off, 1=stand in only while H4 is flat, 2=even against H4
 input ENUM_H1_BIAS_TIER InpH1BiasMaxTier = H1TIER_M30;     // Highest tier allowed on H1 bias (0=M5, 1=M15, 2=M30, 3=H1)
@@ -256,8 +264,8 @@ input bool   InpResetProfitLock     = false;  // Set true once after withdrawing
 
 input group  "Hardening B — Capital Protection (§74/§87; 0 or -1 = off; turbo-pyr default off)"
 input bool   InpSizeOnCloudDist     = false;// C2: size on max(ATR x InpRiskATRMult, distance to tier cloud), capped at disaster SL
-input double InpRiskScale           = 0.75; // §92: multiplies every risk band (1.0 = full §89 bands, 0.5 = half bands)
-input double InpMaxOpenRiskPct      = 0.0;  // C2: cap total hard-SL risk across all positions on symbol (% of equity; 0 = off, 30 = conservative)
+input double InpRiskScale           = 1.0;  // C2: multiplies every risk band (1.0 = full live bands, 0.5 = conservative half bands)
+input double InpMaxOpenRiskPct      = 30.0; // §92: cap total hard-SL risk across all positions on symbol (% of equity; 0 = off, as §89)
 input double InpDailyLossPct        = 0.0;  // C2: block new entries for server day once equity drops this % from day start (0 = off, 5 = conservative)
 input double InpWeeklyLossPct       = 0.0;  // C2: block new entries for server week once equity drops this % from week start (0 = off, 10 = conservative)
 input double InpDDRiskAtPct         = 0.0;  // C2: cut risk by InpDDRiskFactor while equity >= this % below HWM (0 = off, 25 = conservative)
@@ -393,6 +401,8 @@ datetime lastBalDealTime  = 0;           // tracks DEAL_TYPE_BALANCE withdrawals
 string   guardPushed      = "";
 
 // Deduplicated journal logging (prevents per-minute log spam on skips/disconnects)
+int      hTrendADX[MAX_SYMS];      // §92: D1 ADX handle
+datetime lastTrendLogBar[MAX_SYMS]; // §92: D1 bar of the last trend-block log line
 datetime lastEnvLogBar[MAX_SYMS];
 string   lastEnvLogMsg[MAX_SYMS];
 datetime lastSkipLogBar[MAX_SYMS][LEVELS];
@@ -660,6 +670,48 @@ void NotifyAll(const string msg)
 }
 
 // H6: write a compact liveness file for external VPS health checks (mt5-check.sh)
+// §92: D1 ADX of the last closed bar; false while it cannot be read (never blocks on an unready handle)
+bool TrendADX(int s, double &adx, int &dir)
+{
+   adx = 0.0; dir = 0;
+   if(hTrendADX[s] == INVALID_HANDLE || BarsCalculated(hTrendADX[s]) < 2) return false;
+   double m[1], p[1], n[1];
+   if(CopyBuffer(hTrendADX[s], 0, 1, 1, m) <= 0 || !MathIsValidNumber(m[0]) || m[0] == EMPTY_VALUE) return false;
+   if(CopyBuffer(hTrendADX[s], 1, 1, 1, p) <= 0 || !MathIsValidNumber(p[0]) || p[0] == EMPTY_VALUE) return false;
+   if(CopyBuffer(hTrendADX[s], 2, 1, 1, n) <= 0 || !MathIsValidNumber(n[0]) || n[0] == EMPTY_VALUE) return false;
+   adx = m[0];
+   dir = (p[0] > n[0]) ? 1 : (p[0] < n[0]) ? -1 : 0;
+   return true;
+}
+
+// §92: is the daily trend strong enough, and on this side?
+bool TrendStrongOK(int s, int dir)
+{
+   if(InpTrendADXMin <= 0.0) return true;
+   double adx; int d;
+   return TrendADX(s, adx, d) && d == dir && adx >= InpTrendADXMin;
+}
+
+// §92: one-line trend status for the journal and the heartbeat file
+string TrendStatus(int s)
+{
+   int al = (ichD1[s] != INVALID_HANDLE && BarsCalculated(ichD1[s]) > 0) ? AlignOn(syms[s], PERIOD_D1, ichD1[s]) : 0;
+   double adx; int d;
+   bool ok = TrendADX(s, adx, d);
+   bool on = al != 0 && (InpTrendADXMin <= 0.0 || (ok && d == al && adx >= InpTrendADXMin));
+   return (on ? (al == 1 ? "UP" : "DOWN") : "OFF") + string(" (D1 Ichimoku ") +
+          (al == 1 ? "up" : al == -1 ? "down" : "neutral") + ", ADX " +
+          (ok ? DoubleToString(adx, 1) + (d == 1 ? " up" : d == -1 ? " down" : "") : "n/a") + ")";
+}
+
+void LogTrendBlock(int s)
+{
+   datetime b = iTime(syms[s], PERIOD_D1, 0);
+   if(b == lastTrendLogBar[s]) return;
+   lastTrendLogBar[s] = b;
+   Print(PCTime() + " | " + syms[s] + " signal skipped, no strong daily trend (§92): " + TrendStatus(s));
+}
+
 void WriteHeartbeat(bool force)
 {
    if(InpHeartbeatMin <= 0) return;
@@ -694,6 +746,8 @@ void WriteHeartbeat(bool force)
                  "equity=" + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2) + "\n" +
                  "open_positions=" + IntegerToString(openCnt) + "\n" +
                  "unknown_blocked=" + IntegerToString(anyUnknown ? 1 : 0) + "\n";
+   for(int s = 0; s < symsCount; s++)
+      body += "trend=" + syms[s] + " " + TrendStatus(s) + "\n";
    FileWriteString(h, body);
    FileClose(h);
 }
@@ -2773,6 +2827,7 @@ int OnInit()
    for(int s = 0; s < MAX_SYMS; s++)
    {
       ichD1[s] = INVALID_HANDLE;
+      hTrendADX[s] = INVALID_HANDLE; lastTrendLogBar[s] = 0;
       klIchW1[s] = INVALID_HANDLE; klIchMN1[s] = INVALID_HANDLE;
       klAtrD1[s] = INVALID_HANDLE; klAtrW1[s]  = INVALID_HANDLE; klAtrMN1[s] = INVALID_HANDLE;
       for(int t = 0; t < TFS; t++)    ich[s][t] = INVALID_HANDLE;
@@ -2824,6 +2879,8 @@ int OnInit()
 
       ichD1[s] = iIchimoku(syms[s], PERIOD_D1, Tenkan, Kijun, SenkouB);
       if(ichD1[s] == INVALID_HANDLE) return(INIT_FAILED);
+      hTrendADX[s] = iADX(syms[s], PERIOD_D1, InpTrendADXPeriod);
+      if(hTrendADX[s] == INVALID_HANDLE) return(INIT_FAILED);
 
       for(int l = 0; l < LEVELS; l++)
       {
@@ -2891,6 +2948,7 @@ void OnDeinit(const int reason)
       if(klIchW1[s] != INVALID_HANDLE)  { IndicatorRelease(klIchW1[s]);  klIchW1[s]  = INVALID_HANDLE; }
       if(klIchMN1[s] != INVALID_HANDLE) { IndicatorRelease(klIchMN1[s]); klIchMN1[s] = INVALID_HANDLE; }
       if(klAtrD1[s] != INVALID_HANDLE)  { IndicatorRelease(klAtrD1[s]);  klAtrD1[s]  = INVALID_HANDLE; }
+      if(hTrendADX[s] != INVALID_HANDLE) { IndicatorRelease(hTrendADX[s]); hTrendADX[s] = INVALID_HANDLE; }
       if(klAtrW1[s] != INVALID_HANDLE)  { IndicatorRelease(klAtrW1[s]);  klAtrW1[s]  = INVALID_HANDLE; }
       if(klAtrMN1[s] != INVALID_HANDLE) { IndicatorRelease(klAtrMN1[s]); klAtrMN1[s] = INVALID_HANDLE; }
    }
@@ -3049,7 +3107,17 @@ void ProcessTick()
 
             // §85 D1 trend scope: all tiers when InpD1TrendAllTiers = true, else H4 tier only
             if((InpD1TrendAllTiers || (l == LEVELS - 1 && InpD1Filter)) && DailyAlignCached(s) != st)
+            {
+               LogTrendBlock(s);
                continue;
+            }
+
+            // §92 trend strength (gates reversals too)
+            if(!TrendStrongOK(s, st))
+            {
+               LogTrendBlock(s);
+               continue;
+            }
 
             // §75 reversal path (isolated from open trend trades when InpRevNoConflict = true)
             if(InpRevEnabled && revState[s][l] == 0 && l >= InpRevMinTier && l <= InpRevMaxTier &&

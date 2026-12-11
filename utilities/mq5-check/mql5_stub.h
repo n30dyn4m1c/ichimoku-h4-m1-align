@@ -48,6 +48,7 @@ template <class A> bool ArraySetAsSeries(A &, bool);
 template <class A> int ArraySize(A &);
 int iIchimoku(string, ENUM_TIMEFRAMES, int, int, int);
 int iATR(string, ENUM_TIMEFRAMES, int);
+int iADX(string, ENUM_TIMEFRAMES, int);
 datetime iTime(string, ENUM_TIMEFRAMES, int);
 double iClose(string, ENUM_TIMEFRAMES, int);
 double iHigh(string, ENUM_TIMEFRAMES, int);
