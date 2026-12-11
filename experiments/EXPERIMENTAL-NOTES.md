@@ -9977,3 +9977,32 @@ The pass mark for July to September, set before the run: a loss of about $30, a 
 - **No PO3 target beat the current key lines**, with or without the lock, with an H4 release, or with a $5 buffer in front of the level. Small grids are much worse: they cut the long runs that make the profit.
 - **PO3 is inside the range of the shifted grids** (243 near the top of it), so there is little sign that the PO3 number itself matters.
 - Not added to any EA.
+
+## 95. PO3 discount, equilibrium and premium: tested on 16 years of gold (2026-12-11)
+
+**Question (user):** Hopiplaka's dealing-range theory. Between two 729 levels, two 81 levels mark the equilibrium: discount below, premium above. Price in one zone goes to equilibrium, may retest the zone it came from, then crosses to the other side or turns back.
+
+**Reading used:** the two 81 multiples around the midpoint, 4 x 81 = 324 and 5 x 81 = 405, so discount 0-324, equilibrium 324-405, premium 405-729. The same split (middle ninth) is applied to the 27, 81 and 243 ranges. The 1/3 line is tested as well, for the reading in thirds.
+
+**Method:** HistData XAUUSD M1, 2010-01-03 to 2026-11-13 (5.9 million bars). Each claim is a race between two prices the same distance away, so no effect gives 50% (66.7% for the retest). Control: the same grid shifted by 4/81 to 77/81 of its spacing, which keeps gold's trend in the comparison. A random-walk series gave the expected values. Script: `utilities/po3-test/po3_zones_test.c`.
+
+PO3 result / shifted grids, 2010-2026 (events at PO3 in the header):
+
+| Claim | 27 (7,000-15,000) | 81 (840-1,760) | 243 (110-210) |
+|---|---:|---:|---:|
+| In discount or premium (a quarter in, coming from the midpoint): back to the midpoint before the boundary | 48.2 / 47.7% | 46.7 / 48.5% | 41.5 / 47.5% |
+| Same, only with the D1 trend (close against its 50-day average) | 48.8 / 48.2% | 47.6 / 49.7% | 50.6 / 50.7% |
+| From the boundary, a quarter in: on to the midpoint first | 52.1 / 52.3% | 51.9 / 51.7% | 54.2 / 52.8% |
+| At the midpoint: crosses to the far boundary first | 52.2 / 51.6% | 53.8 / 52.0% | 56.0 / 52.1% |
+| At the midpoint: retests the zone it came from first (no effect = 66.7%) | 64.3 / 64.4% | 63.5 / 64.5% | 59.5 / 63.9% |
+| Equilibrium edge turns price | 47.2 / 47.4% | 48.0 / 48.3% | 46.5 / 46.6% |
+| Leaving equilibrium on the far side, price runs on | 53.0 / 52.8% | 49.0 / 52.1% | 56.0 / 54.1% |
+| 1/3 line turns price | 47.0 / 47.5% | 48.1 / 48.6% | 48.3 / 47.2% |
+| Boundary turns price back to the midpoint | 48.7 / 48.3% | 48.1 / 47.8% | 53.4 / 47.3% |
+
+- **The zones describe the path but do not predict it.** Price does go to equilibrium, retest and then choose a side, as the theory says, but as often on grids placed anywhere else, and close to the rate of a random walk.
+- **Buying discount and selling premium has no edge**, with or without the D1 trend: under 50% on 27 and 81 before spread, about 50% with the trend on 243. Against the trend on 243 since 2023 it won 26.7% of 75 (shifted 43.6%).
+- **The retest is real but ordinary:** about 64% of the time price returns to the zone it came from before reaching the far boundary, slightly less than a random walk.
+- **The 243 boundary is the only hint, again (§93):** since 2023, 53.9% of 89 against 45.2%. It failed in 2010-22 (51.9% of 27 against 54.2%), and with over 100 comparisons a few this good are expected by chance.
+- **729 cannot be judged:** 13 to 27 events in 16 years.
+- Limits: HistData spot bid, not the XM feed; a few dollars of difference matters on the 27 grid. One reading of the theory; time-of-day, sweep and Ichimoku confirmation were not tested. Not run in MT5. Nothing was added to any EA.
