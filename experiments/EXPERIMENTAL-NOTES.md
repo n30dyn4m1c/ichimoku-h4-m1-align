@@ -9844,3 +9844,38 @@ this file. Not compiled in MetaEditor, not run in the MT5 tester.
 - **Effect:** the EA decides every minute, not every 3 minutes or more, so live entries, exits and trailing can differ from what this build did before, and come closer to the tester's.
 - **Verified:** passes `mq5check.py`; compiled in local MetaEditor and on the VPS (0 errors, 0 warnings); order-stubbed run on the live feed: 6 passes of 0–1 ms, one every minute. Not run in the strategy tester.
 - **Deployment (user instruction, 2026-12-11):** swapped in when the account was flat; terminal stopped 04:34:06, EA loaded 04:37:15 UTC, 0 positions. Previous files kept as `*.bak-20261211-pre-s90`.
+
+## 91. Backtests of the stall-fixed builds, H4-cloud filter on and off (2026-12-11)
+
+**What:** MT5 Strategy Tester, XM `GOLDm#`, M1, **1-minute OHLC**, 1:1000, 2025 full year and 2026 to 12-10. §89 with `InpHTFH4CloudGap` true / false, and the pre-§88 build (§90). §89 with the filter on gives the same 2026 $100 result as §87 (+16,215.04, 543 trades), so the stall fix does not change tester results. Real-tick runs (`Model=4`) pending.
+
+| Build | Year | Deposit | Net $ | PF | Worst % fall | % at largest $ fall | Trades |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Pre-§88 (§90) | 2025 | $100 | +19,385 | 1.66 | 89.72% | 89.72% | 1567 |
+| §89, H4-cloud filter on | 2025 | $100 | +13,540 | 2.61 | 92.57% | 27.01% | 912 |
+| §89, filter off | 2025 | $100 | +13,556 | 2.55 | 94.31% | 27.02% | 933 |
+| Pre-§88 (§90) | 2025 | $219 | +20,986 | 1.56 | 74.44% | 74.44% | 1567 |
+| §89, H4-cloud filter on | 2025 | $219 | +16,503 | 2.15 | 92.59% | 92.59% | 912 |
+| §89, filter off | 2025 | $219 | +16,036 | 2.07 | 94.32% | 94.32% | 933 |
+| Pre-§88 (§90) | 2026 | $100 | +14,949 | 1.59 | 70.93% | 27.47% | 1142 |
+| §89, H4-cloud filter on | 2026 | $100 | +16,215 | 2.17 | 66.56% | 31.67% | 543 |
+| §89, filter off | 2026 | $100 | +14,497 | 2.19 | 66.76% | 34.13% | 546 |
+| Pre-§88 (§90) | 2026 | $219 | +14,739 | 1.95 | 71.07% | 41.54% | 1142 |
+| §89, H4-cloud filter on | 2026 | $219 | +16,595 | 2.95 | 66.36% | 32.53% | 543 |
+| §89, filter off | 2026 | $219 | +17,299 | 2.95 | 66.29% | 32.54% | 546 |
+
+**Correction to §87–88:** their "Max Eq DD" column is the percentage at the largest *dollar* fall, not the worst percentage fall. The hardened build did **not** cut the 2025 drawdown from 89.7% to 27.0%: its worst fall was 92.6% (closed balance $1,446 on 2025-06-05 to $155 on 2025-08-26).
+
+**$100 started in each month, 2025-01 to 2026-09, run to 2026-12-10** (21 overlapping, not independent, runs):
+
+| | Pre-§88 | §89 filter on | §89 filter off |
+|---|---:|---:|---:|
+| Lost 80% or more by the end | 6 | 0 | 1 |
+| Ended below the deposit | 7 | 1 | 2 |
+| Fell 90% or more at some point | 13 | 7 | 7 |
+| Median worst % fall | 94.9% | 77.4% | 77.2% |
+| Median net | +10,936 | +16,158 | +14,497 |
+
+- **The H4-cloud filter hardly matters** once D1 alignment is required for every tier (3 to 21 trades a year). Kept on.
+- **The start date decides the result:** from January 2026 every version made over $14,000; from February to September 2026 §89 with the filter on ended between -$19 and +$816.
+- **Deployed (user instruction):** §89 with the filter on and the live magic `20260858`, account flat, terminal stopped 04:45:47, EA loaded 04:48:56 UTC. Compiled on the VPS with 0 errors, 0 warnings. Previous files kept as `*.bak-20261211-pre-s89`.
