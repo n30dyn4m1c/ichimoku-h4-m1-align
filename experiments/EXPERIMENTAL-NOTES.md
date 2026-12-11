@@ -9946,3 +9946,24 @@ Choppy months, 1-month runs: June 2025 0.36x (§89) against no trades (§92); Au
 - **729 has too few touches to judge** (four or five levels in the price range).
 - Swing highs and lows were not clearly closer to PO3 levels either (the best case again 243: 3% of shifted grids as close in 435 swings since 2023, but 24% since October 2025).
 - The 11 December reaction at 3645 is not in the data. Nothing was added to any EA.
+
+## 94. PO3 levels as take-profit targets on the §92 build (2026-12-11)
+
+**Question (user):** use PO3 levels as TP levels. Tested in the §92 tuning harness (1-minute OHLC, $200, monthly banking, the §92 windows). The target is the next multiple of the grid at least 1 x ATR(tier) beyond entry, used instead of the §75 key lines ("only") or together with them, whichever is nearer ("+ current"). The re-entry lock releases on a D1 close beyond the level. Control: the same grid shifted by 1/9 to 8/9 of its spacing.
+
+| Target | 1 month: geo mean / worst | 3 months: geo mean / median / worst | One run Oct 2025 to 9 Dec 2026: total / worst fall |
+|---|---:|---:|---:|
+| **Current §75 key lines** | **1.37x / 0.75x** | **2.40x / 1.97x / 0.59x** | **12.9x / 54%** |
+| No target | 1.30x / 0.66x | 1.94x / 1.55x / 0.52x | 11.5x / 62% |
+| PO3 27 only | 1.16x / 0.75x | 1.44x / 1.18x / 0.67x | 3.9x / 51% |
+| PO3 81 only | 1.15x / 0.65x | 1.40x / 1.41x / 0.52x | 4.1x / 54% |
+| PO3 243 only | 1.26x / 0.65x | 1.75x / 1.46x / 0.52x | 9.0x / 62% |
+| PO3 729 only | 1.29x / 0.65x | 1.83x / 1.55x / 0.52x | 11.0x / 62% |
+| PO3 243 + current | 1.33x / 0.65x | 2.13x / 1.78x / 0.59x | 10.0x / 54% |
+| PO3 729 + current | 1.35x / 0.65x | 2.21x / 1.97x / 0.59x | 12.1x / 54% |
+| Shifted 243 grids only (range of 8) | 1.17-1.29x | 1.52-1.92x | 5.8-9.5x |
+| Shifted 729 grids only (range of 8) | 1.22-1.31x | 1.61-2.05x | 7.1-11.4x |
+
+- **No PO3 target beat the current key lines**, with or without the lock, with an H4 release, or with a $5 buffer in front of the level. Small grids are much worse: they cut the long runs that make the profit.
+- **PO3 is inside the range of the shifted grids** (243 near the top of it), so there is little sign that the PO3 number itself matters.
+- Not added to any EA.
