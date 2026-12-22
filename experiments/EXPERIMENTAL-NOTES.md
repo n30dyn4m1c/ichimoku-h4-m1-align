@@ -10051,3 +10051,66 @@ HistData XAUUSD M1, 2009-03-16 to 2026-11-13:
 - **No difference in the move or in the 1 ATR race.** On M1 the trend after a kihon length lasts 0.32 bars longer (p 0.002), but the mirrored series give 0.31: it comes from the look-back, not from gold.
 
 **Limits:** HistData spot bid, not the XM feed; fewer M1 bars a day in February-July 2023. The timeframes share one price history, so their agreement is not independent proof. One definition of a consolidation and one market; taito suchi, spreads and trading rules were not tested. This does not retest §67, which counts closes in the cloud across nine markets, but its placebo method deserves a check with mirrored series. Not run in MT5. Nothing was added to any EA. All tables and charts: `utilities/kihon-consolidation/results/2026-12-22/`.
+
+## 97. Gold consolidations and trends against kihon suchi, with confirmed breakouts (2026-12-22)
+
+**Verdict: neither phase lasts a kihon number of bars more often than chance, on any timeframe.** Consolidation: no pattern on H1, M30, M15, M5 and M1; can't tell on D1 and H4 (too few). Trend: no pattern on H4, H1, M30, M15 and M5; can't tell on D1; on M1 a significant but useless 1% that comes from the indicator's own look-back. Breakouts at kihon counts were not confirmed more often and did not run further.
+
+**Question (user):** when gold consolidates, from the Chikou closing back into price until price and Chikou break out of the kumo and the other lines and keep going, is the number of bars near a kihon number more often than chance, D1 down to M1? And does the trend that follows, until the Chikou is back in price, last a kihon number too?
+
+**What changed from §96:** a breakout is now EA alignment confirmed by the 9th candle (Chikou still clear, candle 9 closed further than candle 1). It no longer has to close outside the range, and trend length is tested as well. §96 stands as the answer for its own rule. Because the same gold data had been studied there, this run is not a fully blind test, although its rules were fixed and its checks committed before its first gold result (`investigations/consolidation-kihon/SPECS.md`).
+
+**Method:** as in §96. "Near" is within 1 bar. The contrast compares lengths near a number with lengths 2-5 bars away. **Lift** is gold's contrast against 1,000 mirrored gold series (500 on M1) put through the same count: 1.00 = chance. Trend lengths cover every breakout attempt, failed ones too, because a confirmed trend is at least 9 bars by definition. Script: `utilities/kihon-consolidation/study.py`.
+
+**Checks before gold:** a random walk of 8 million bars gave the figures in the spec: trends end on bar 26 twice as often as on bar 25 (8.5% against 4.4%) with no pattern in the data. The kihon numbers "beat" 995 of 1,000 shifted number sets for consolidations and all 1,000 for trends on that noise, so shifted sets, the control used in §67, are biased in favour of kihon for this kind of count. Against mirrored series, false alarms were 3.8% and 4.2% of 400 random series at p < 0.05.
+
+HistData XAUUSD M1, 2009-03-16 to 2026-11-13. "Smallest lift" is what the test finds 80% of the time at the strictest corrected level.
+
+**Consolidation length**
+
+| TF | Lengths | Near / beside a number | Lift | p | Holm p | Lift before / from 2018 | Lift 10/30/60 | Lift 7/22/44 | Smallest lift the test could find | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| D1 | 61 | 20 / 39 | 1.223 | 0.131 | 0.916 | 1.307 / 1.105 | 1.123 | 1.046 | 1.74 | Can't tell |
+| H4 | 408 | 116 / 315 | 0.966 | 0.654 | 1.000 | 0.944 / 0.987 | 1.010 | 0.904 | 1.28 | Can't tell |
+| H1 | 1,557 | 475 / 1,167 | 1.038 | 0.184 | 1.000 | 1.043 / 1.034 | 1.034 | 0.887 | 1.14 | No pattern |
+| M30 | 3,040 | 843 / 2,344 | 0.950 | 0.950 | 1.000 | 0.969 / 0.930 | 1.018 | 1.013 | 1.10 | No pattern |
+| M15 | 6,077 | 1,701 / 4,637 | 0.966 | 0.952 | 1.000 | 0.953 / 0.979 | 1.007 | 0.997 | 1.07 | No pattern |
+| M5 | 18,425 | 5,325 / 13,803 | 1.002 | 0.435 | 1.000 | 0.996 / 1.009 | 0.987 | 1.017 | 1.04 | No pattern |
+| M1 | 92,091 | 27,036 / 69,911 | 1.005 | 0.204 | 1.000 | 1.009 / 1.001 | 0.999 | 1.007 | 1.02 | No pattern |
+
+**Trend length (every attempt)**
+
+| TF | Lengths | Near / beside a number | Lift | p | Holm p | Lift before / from 2018 | Lift 10/30/60 | Lift 7/22/44 | Smallest lift the test could find | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| D1 | 162 | 35 / 116 | 0.834 | 0.886 | 0.886 | 1.067 / 0.584 | 1.059 | 0.804 | 1.53 | Can't tell |
+| H4 | 1,109 | 295 / 673 | 1.061 | 0.136 | 0.408 | 1.041 / 1.080 | 1.053 | 1.069 | 1.19 | No pattern |
+| H1 | 4,303 | 1,140 / 2,590 | 1.037 | 0.094 | 0.376 | 1.002 / 1.075 | 0.977 | 0.948 | 1.09 | No pattern |
+| M30 | 9,045 | 2,264 / 5,430 | 1.005 | 0.414 | 0.827 | 0.994 / 1.016 | 0.980 | 0.964 | 1.07 | No pattern |
+| M15 | 18,303 | 4,532 / 10,822 | 1.030 | 0.021 | 0.126 | 1.023 / 1.037 | 0.994 | 1.003 | 1.05 | No pattern |
+| M5 | 56,838 | 13,723 / 34,048 | 1.016 | 0.027 | 0.135 | 1.030 / 1.001 | 0.986 | 0.983 | 1.03 | No pattern |
+| M1 | 277,662 | 68,259 / 169,937 | 1.010 | 0.002 | 0.014 | 1.015 / 1.005 | 0.989 | 0.991 | 1.01 | No practical pattern |
+
+- **D1 consolidations lean the kihon way again (1.22) and again prove nothing:** 20 lengths near a number, 39 beside one, p 0.131. D1 trends lean the other way (0.83).
+- **H4 consolidation is a near miss on the rule, not a hint:** its lift is under 1. It could detect 1.28 at the strictest corrected level (limit 1.25) and 1.21 at plain p < 0.05, where it would read "no pattern".
+- **The M1 trend result is the look-back, not kihon.** With the Kijun at 30 or 22 the lift falls to 0.989 and 0.991 (M5, not significant after correction, does the same: 0.986 and 0.983; M15, mostly the number 17, falls to 0.994 and 1.003). The excess sits at 26 with 9/26/52, at 30 with 10/30/60 and at 22 with 7/22/44: gold's own bump at the Kijun setting is slightly higher than the mirrored one. Neither 22 nor 30 is a kihon number, and 26 loses its excess once the setting moves. (Looked at after the results: `after-the-run-check.md`.)
+- **One variant looked better and fails the same way:** if the breakout must also close outside the range, trend lifts are 1.05 to 1.09 from H1 down (M5 1.077, p 0.001). That is still under 1.10, and with the other settings it drops to 0.92-0.96 on M30 to M1 because that bump moves too.
+- **Single numbers:** no number passed for consolidations. For trends 17 (M15, M1), 26 (M5, M1), 76 (M5) and 83 (M1) passed within their timeframe, with lifts of 1.02 to 1.19. None is significant with either of the other settings.
+- **Non-kihon lengths:** the scan of 2 to 110 flagged a consolidation length of 44 on M5 (227, 27% more than expected) and a trend length of 95 on M5 (11 cases). A trend length of 87 on M1 was rarer than expected. All three are isolated on one timeframe, so nothing to use.
+- **What does differ from chance is smooth:** on every judged timeframe gold's consolidations last a little longer than the mirrored ones (M1 median 31 bars against 27), and from M15 down long trends are rarer.
+- **The other variants** (confirmation at candle 17 or 26 or none, breakout bar counted, count from the trend's extreme) reached at most 1.16, on D1 with p 0.284. None changes the picture.
+
+**Do breakouts at kihon times work better?** Counted in bars since the consolidation started, against attempts 2-5 bars away. The move is from candle 9 over the next 26 bars.
+
+| TF | Attempts, kihon / near | Confirmed, kihon / near | Difference | p | Breakouts, kihon / near | Move after candle 9, difference in ATR | p |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| D1 | 58 / 83 | 34.5 / 36.1% | -2.4 pts | 0.859 | 20 / 30 | +1.951 | 0.195 |
+| H4 | 334 / 618 | 34.7 / 38.3% | -3.8 pts | 0.258 | 116 / 237 | -0.604 | 0.235 |
+| H1 | 1,267 / 2,407 | 37.5 / 36.1% | +0.9 pts | 0.589 | 475 / 869 | -0.115 | 0.628 |
+| M30 | 2,581 / 5,101 | 32.7 / 34.3% | -1.9 pts | 0.110 | 843 / 1,751 | -0.098 | 0.596 |
+| M15 | 5,143 / 10,209 | 33.1 / 34.3% | -1.4 pts | 0.081 | 1,701 / 3,497 | -0.132 | 0.307 |
+| M5 | 16,246 / 31,818 | 32.8 / 32.8% | -0.3 pts | 0.465 | 5,325 / 10,424 | +0.021 | 0.769 |
+| M1 | 80,363 / 156,395 | 33.6 / 33.5% | -0.2 pts | 0.373 | 27,036 / 52,377 | -0.026 | 0.473 |
+
+- **No.** From D1 to M1 no difference is significant, and the confirmation rate at kihon counts is lower on six of the seven timeframes.
+
+**Limits:** HistData spot bid, not the XM feed; fewer M1 bars in 2023. The timeframes share one price history, so their agreement is not independent proof. On M5 and M1 a lift of about 1.01 can also come from ordinary momentum between bars. One market and one definition; taito suchi, spreads and trading rules were not tested. This does not retest §67. Not run in MT5. Nothing was added to any EA. All tables and charts: `utilities/kihon-consolidation/results/2026-12-22-confirmed/`.
