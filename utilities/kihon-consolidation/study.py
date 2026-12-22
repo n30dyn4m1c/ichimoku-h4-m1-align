@@ -942,8 +942,12 @@ def chart(tf, x, bands, path):
         ax[0].set_title(f"{ph.capitalize()}s: {m['n']:,} lengths, kihon lift {m['lift']:.3f}, corrected p {x[ph]['holm']:.3f}: "
                         f"{x[ph]['verdict'].lower()}", loc="left", fontsize=11, pad=18)
         ax[1].set_ylabel("gold / mirrored average")
-        r = 1.1 * np.nanmax(np.abs(np.array(ratio) - 1))
-        ax[1].set_ylim(max(0, 1 - r), 1 + r)
+        if np.isnan(base).all():
+            ax[1].text(0.5, 0.5, "no single length is expected twice: too few for a ratio", transform=ax[1].transAxes, ha="center", color=soft)
+            ax[1].set_yticks([])
+        else:
+            r = 1.1 * np.nanmax(np.abs(np.array(ratio) - 1))
+            ax[1].set_ylim(max(0, 1 - r), 1 + r)
         ax[1].set_xticks(range(0, 111, 10))
         ax[1].set_xlim(0, 111)
     axes[0, 1].legend(loc="upper right", frameon=False)
