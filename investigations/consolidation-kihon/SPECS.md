@@ -92,14 +92,14 @@ A significant p-value with a lift under 1.10 is "no practical pattern"; M1 has e
 **Out:** a new EA or EA filter, Pine or MT5 visuals, other markets, trading profitability, taito suchi, other consolidation definitions, tuning the definitions after seeing gold, and edits to §67.
 
 ## Definition of done
-- [ ] `utilities/kihon-consolidation/study.py` runs start to finish from the documented commands
-- [ ] `python3 utilities/kihon-consolidation/study.py selftest` passes: hand-made series with known lengths (long, short, direct reversal, false Chikou clearance, still open at the end), no look-ahead, and the three checks in Test method 4
-- [ ] 10 gold consolidations (at least 2 on H4 and 2 on D1) printed with start, end, length and direction, and re-counted from the raw bars by separate code
-- [ ] `utilities/kihon-consolidation/results/<date>/README.md` has every table asked for above, with event counts beside every percentage
-- [ ] One chart per judged timeframe: gold's lengths against the mirrored average and 95% band, with kihon numbers marked. Each PNG opened and checked by eye
-- [ ] Notes §96 (or the next free number) appended in the house style: question, method, table, plain verdict, limits
-- [ ] The verdict for each timeframe follows the table above
-- [ ] Pull request open, not merged; `git diff --name-only origin/master...HEAD` shows no `.mq5` file and no market data
+- [x] `utilities/kihon-consolidation/study.py` runs start to finish from the documented commands
+- [x] `python3 utilities/kihon-consolidation/study.py selftest` passes: hand-made series with known lengths (long, short, direct reversal, false Chikou clearance, still open at the end), no look-ahead, and the three checks in Test method 4
+- [x] 10 gold consolidations (at least 2 on H4 and 2 on D1) printed with start, end, length and direction, and re-counted from the raw bars by separate code
+- [x] `utilities/kihon-consolidation/results/<date>/README.md` has every table asked for above, with event counts beside every percentage
+- [x] One chart per judged timeframe: gold's lengths against the mirrored average and 95% band, with kihon numbers marked. Each PNG opened and checked by eye
+- [x] Notes §96 (or the next free number) appended in the house style: question, method, table, plain verdict, limits
+- [x] The verdict for each timeframe follows the table above
+- [x] Pull request open, not merged; `git diff --name-only origin/master...HEAD` shows no `.mq5` file and no market data
 
 ## How to verify
 - Setup: `pip install -r utilities/vps-sim/requirements.txt matplotlib`

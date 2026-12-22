@@ -205,7 +205,7 @@ Both builds carry their own magic number, so they can run on the same account
 - `ICHIMOKU-THEORIES.md` — the time/wave/price theory research the filters are drawn from
 - [MANUAL-TRADING-RULES.md](MANUAL-TRADING-RULES.md) — rules for trading by hand in line with the EA, including what is hard to code
 - `tools/` — `mt5-check.sh`, the weekday VPS health check, and `mt5-run.sh`, the launcher `mt5.service` runs
-- `utilities/` — deployment scripts, the Python monitor, the account-split simulator, the VPS EA simulator (`vps-sim/`, with the §74 validation harness `validate.py` and the §75 key-level study `keylevel_study.py` and the §86 HTF loss study `htf_loss_study.py`), the M1 chikou-liquidity and sweep simulators (`m1_chikou_liquidity_sim.py` §70, `m1_sweep_chikou_sim.py` §71), `paper/runs.py` (§84, the research paper's holdout and ablation runs) and `mq5-check/`, a g++ syntax check for `.mq5` files where there is no MetaEditor (not a compile)
+- `utilities/` — deployment scripts, the Python monitor, the account-split simulator, the VPS EA simulator (`vps-sim/`, with the §74 validation harness `validate.py` and the §75 key-level study `keylevel_study.py` and the §86 HTF loss study `htf_loss_study.py`), the M1 chikou-liquidity and sweep simulators (`m1_chikou_liquidity_sim.py` §70, `m1_sweep_chikou_sim.py` §71), `paper/runs.py` (§84, the research paper's holdout and ablation runs), `kihon-consolidation/` (§96, the study of consolidation length against kihon suchi) and `mq5-check/`, a g++ syntax check for `.mq5` files where there is no MetaEditor (not a compile)
 
 > The repository is still named `ichimoku-h4-m1-align` after the original
 > top-down H4→M1 build. The name is kept so existing clones, deploy scripts

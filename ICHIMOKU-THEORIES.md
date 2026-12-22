@@ -371,6 +371,10 @@ not implemented):
   the VPS build because live/backtest A/B runs showed no performance edge
   (entries were blocked without improving win quality). The reversion EA is
   experimental and has not replaced the alignment builds.
+- **Gold's consolidations don't last a kihon number of bars more often than
+  chance** (notes §96): no pattern from H1 down to M1 over 2009–2026, too few
+  ranges to tell on D1 and H4. A peak near 26 bars does appear, but random
+  data has it too, because the Chikou and the cloud look back 26 bars.
 - **Self-fulfilling component.** Because many traders use 9/26/52 and watch
   change days, some clustering of turning points around these dates is
   inevitable — which makes the theories hard to falsify either way.

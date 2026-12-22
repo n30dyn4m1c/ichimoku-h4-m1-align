@@ -665,6 +665,7 @@ def follow_through(h, l, c, ev, reps=5000):
     b26 = np.minimum(b + 26, len(c) - 1)
     won = np.array([race(h, l, c, atr, i, j) for i, j in zip(b, d)])
     avg = lambda x: float(x.mean()) if len(x) else np.nan
+    mid = lambda x: float(np.median(x)) if len(x) else np.nan
     out = dict(both_in_one_bar=int(np.sum(won == -1)))
     for name, v, ok in (("move", d * (c[b26] - c[b]) / atr[b], b + 26 < len(c)), ("race", won.astype(float), won >= 0),
                         ("trend", (nxt - b).astype(float), nxt >= 0)):
@@ -675,7 +676,7 @@ def follow_through(h, l, c, ev, reps=5000):
         out[name] = dict(n_kihon=int(k.sum()), n_near=int((~k).sum()), kihon=avg(v[o][k]), near=avg(v[o][~k]),
                          diff=float(x[0]), p=float((1 + np.sum(np.abs(x[1:]) >= abs(x[0]) - 1e-12)) / (1 + reps)) if np.isfinite(x[0]) else np.nan)
         if name == "trend":
-            out[name].update(med_kihon=float(np.median(v[o][k])), med_near=float(np.median(v[o][~k])))
+            out[name].update(med_kihon=mid(v[o][k]), med_near=mid(v[o][~k]))
     return out
 
 
@@ -728,7 +729,7 @@ def describe(ev, Hg, Hm):
     x = done[~rev]
     for name, k in (("inside", x[:, 5] == 0), ("past", x[:, 5] == 1), ("bull", x[:, 4] == 1), ("sell", x[:, 4] == -1),
                     ("cont", x[:, 4] == x[:, 3]), ("turn", x[:, 4] != x[:, 3])):
-        out[name] = [int(k.sum()), float(np.median(L[~rev][k]))]
+        out[name] = [int(k.sum()), float(np.median(L[~rev][k])) if k.any() else np.nan]
     return out
 
 
