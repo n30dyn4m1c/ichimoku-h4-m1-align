@@ -459,7 +459,7 @@ def ten_recounts():
             rows.append(dict(tf=tf, start=str(first[0])[:16], breakout=str(first[1])[:16], bars=int(e - s),
                              direction="bull run" if d == 1 else "selloff", trend_end=str(first[3])[:16], trend_bars=int(f - e),
                              failed_attempts=first[4], recount=f"{got[1] - got[0]} / {got[3] - got[1]}" if got else None,
-                             match=again == first and got[1] - got[0] == e - s and got[3] - got[1] == f - e))
+                             match=bool(again == first and got[1] - got[0] == e - s and got[3] - got[1] == f - e)))
     return rows
 
 
@@ -680,21 +680,7 @@ def show_recount(a):
     return 0 if all(r["match"] for r in rows) else 1
 
 
-# ------------------------------------------------------------------ breakout follow-through (gold only)
-@njit(nogil=True, cache=True)
-def race(h, l, c, atr, b, d):
-    """1 = price gains 1 ATR from the breakout close before losing 1 ATR, 0 = the reverse,
-    -1 = one bar touched both, -2 = neither by the end of the data."""
-    up, dn = c[b] + atr[b], c[b] - atr[b]
-    for t in range(b + 1, len(c)):
-        u, v = h[t] >= up, l[t] <= dn
-        if u and v:
-            return -1
-        if u or v:
-            return int(u == (d == 1))
-    return -2
-
-
+# ------------------------------------------------------------------ do breakouts at kihon times work better?
 @njit(nogil=True, cache=True)
 def shuffled(v, lab, first, seed, reps):
     """Mean difference kihon - near, averaged over neighbourhoods with weights n1 n0 / (n1 + n0), for the real
@@ -730,41 +716,38 @@ def shuffled(v, lab, first, seed, reps):
     return out / tot if tot > 0 else out * np.nan
 
 
-def follow_through(h, l, c, ev, reps=5000):
-    """Breakouts after kihon lengths against those after lengths 2-5 bars from the same number."""
-    atr = pd.Series(np.maximum(h, np.r_[np.nan, c[:-1]]) - np.minimum(l, np.r_[np.nan, c[:-1]])).rolling(14).mean().values
-    nxt = np.r_[ev[1:, 0], -1]                  # the next loss of clearance ends the trend
-    done = (ev[:, 1] >= 0) & (ev[:, 0] != ev[:, 1])
-    L, b, d, nxt = (ev[:, 1] - ev[:, 0])[done], ev[done, 1], ev[done, 4], nxt[done]
+def timing(h, l, c, att, reps=5000):
+    """confirm: are attempts at a kihon count of bars since the consolidation started confirmed more often than
+    attempts 2-5 bars from the same number? move: for the confirmed ones, the move in the breakout direction from
+    candle 9 over the next 26 bars, in ATR(14) at candle 9."""
+    pc = np.r_[np.nan, c[:-1]]
+    atr = pd.Series(np.maximum(h, pc) - np.minimum(l, pc)).rolling(14).mean().values
+    a = att[(att[:, 0] >= 0) & (att[:, 3] >= 0)]
     K = np.array(MAIN)
+    L = a[:, 1] - a[:, 0]
     near = np.argmin(np.abs(L[:, None] - K), axis=1)
     dist = np.abs(L - K[near])
-    use = (dist <= 5) & (atr[b] > 0)
-    L, b, d, nxt, near, lab = L[use], b[use], d[use], nxt[use], near[use], (dist <= 1)[use]
-    if not lab.any() or lab.all():
-        return None
-    b26 = np.minimum(b + 26, len(c) - 1)
-    won = np.array([race(h, l, c, atr, i, j) for i, j in zip(b, d)])
-    avg = lambda x: float(x.mean()) if len(x) else np.nan
-    mid = lambda x: float(np.median(x)) if len(x) else np.nan
-    out = dict(both_in_one_bar=int(np.sum(won == -1)))
-    for name, v, ok in (("move", d * (c[b26] - c[b]) / atr[b], b + 26 < len(c)), ("race", won.astype(float), won >= 0),
-                        ("trend", (nxt - b).astype(float), nxt >= 0)):
-        o = np.flatnonzero(ok)
+    nine = a[:, 1] + CONFIRM - 1
+    later = np.minimum(nine + 26, len(c) - 1)
+    nine = np.minimum(nine, len(c) - 1)
+    out = {}
+    for name, v, ok in (("confirm", a[:, 3].astype(float), np.ones(len(a), bool)),
+                        ("move", a[:, 2] * (c[later] - c[nine]) / atr[nine], (a[:, 3] == 1) & (later == nine + 26) & (atr[nine] > 0))):
+        o = np.flatnonzero(ok & (dist <= 5))
         o = o[np.argsort(near[o], kind="stable")]
-        x = shuffled(v[o], lab[o].astype(np.int64), np.searchsorted(near[o], np.arange(len(MAIN) + 1)), SEED, reps)
-        k = lab[o]
-        out[name] = dict(n_kihon=int(k.sum()), n_near=int((~k).sum()), kihon=avg(v[o][k]), near=avg(v[o][~k]),
-                         diff=float(x[0]), p=float((1 + np.sum(np.abs(x[1:]) >= abs(x[0]) - 1e-12)) / (1 + reps)) if np.isfinite(x[0]) else np.nan)
-        if name == "trend":
-            out[name].update(med_kihon=mid(v[o][k]), med_near=mid(v[o][~k]))
+        k = dist[o] <= 1
+        x = shuffled(v[o], k.astype(np.int64), np.searchsorted(near[o], np.arange(len(MAIN) + 1)), SEED, reps)
+        avg = lambda y: float(y.mean()) if len(y) else np.nan
+        out[name] = dict(n_kihon=int(k.sum()), n_near=int((~k).sum()), kihon=avg(v[o][k]), near=avg(v[o][~k]), diff=float(x[0]),
+                         p=float((1 + np.sum(np.abs(x[1:]) >= abs(x[0]) - 1e-12)) / (1 + reps)) if np.isfinite(x[0]) else np.nan)
     return out
 
 
-def follow_null(bars, key, sims, real, threads=THREADS):
-    """The same differences in mirrored series. The Chikou's 26-bar look-back can tie what happens after a
-    breakout to the range's length on pure noise, which the label shuffle doesn't see. Adds to each measure in
-    `real` the average mirrored difference and gold's two-sided rank around it."""
+def timing_null(bars, key, sims, real, threads=THREADS):
+    """The same differences in mirrored series, because the Chikou's 26-bar look-back can tie what happens after
+    a breakout to its timing on pure noise, which the label shuffle doesn't see. Adds to each measure in `real`
+    the average mirrored difference and gold's two-sided rank around it. Returns the mirrored attempts per
+    series and the share confirmed."""
     F, G = factors(*bars)
     p0, n = [x[0] for x in bars], len(bars[3])
     got = [None] * sims
@@ -773,15 +756,18 @@ def follow_null(bars, key, sims, real, threads=THREADS):
         w = Work(n)
         for i in range(k, sims, threads):
             chain(p0, F, G, flips([SEED, *key, i], n), w.h, w.l, w.c)
-            f = follow_through(w.h, w.l, w.c, events(w.h, w.l, w.c, w=w), reps=0)
-            got[i] = [f[q]["diff"] if f else np.nan for q in ("move", "race", "trend")]
+            att, _ = events(w.h, w.l, w.c, w=w)
+            f = timing(w.h, w.l, w.c, att, reps=0)
+            got[i] = [f["confirm"]["diff"], f["move"]["diff"], np.sum(att[:, 3] >= 0), np.sum(att[:, 3] == 1)]
     with ThreadPoolExecutor(threads) as ex:
         list(ex.map(job, range(threads)))
-    for q, x in zip(("move", "race", "trend"), np.array(got, float).T):
+    got = np.array(got, float)
+    for q, x in zip(("confirm", "move"), got.T):
         x = x[np.isfinite(x)]
-        m = x.mean() if len(x) else np.nan
-        real[q].update(null_diff=float(m), null_n=len(x),
-                       null_p=float((1 + np.sum(np.abs(x - m) >= abs(real[q]["diff"] - m))) / (1 + len(x))) if np.isfinite(real[q]["diff"]) else np.nan)
+        m, r = x.mean() if len(x) else np.nan, real[q]
+        r.update(null_diff=float(m), null_n=len(x),
+                 null_p=float((1 + np.sum(np.abs(x - m) >= abs(r["diff"] - m))) / (1 + len(x))) if np.isfinite(r["diff"]) else np.nan)
+    return dict(attempts_null=float(got[:, 2].mean()), confirmed_null=float(got[:, 3].sum() / got[:, 2].sum()))
 
 
 # ------------------------------------------------------------------ the full run
@@ -799,14 +785,19 @@ def per_number(Hg, Hm):
     return rows
 
 
-def describe(ev, Hg, Hm):
-    done = ev[ev[:, 1] >= 0]
-    rev = done[:, 0] == done[:, 1]
+def describe(att, con, Hg, Hm):
+    """Hg [phase, length] and Hm [sim, phase, length] of the base configuration."""
+    done = con[con[:, 1] >= 0]
     L = done[:, 1] - done[:, 0]
-    out = dict(events=int(len(done)), direct=int(rev.sum()), still_open=int(len(ev) - len(done)))
-    out["direct_null"] = float(Hm[:, 0].sum() / Hm.sum())
-    for q in (50, 75, 90):
-        out[f"q{q}"], out[f"q{q}_null"] = quantile(Hg, q / 100), quantile(Hm.sum(0), q / 100)
+    rev = L == 0
+    out = dict(consolidations=int(len(done)), direct=int(rev.sum()), still_open=int(len(con) - len(done)),
+               direct_null=float(Hm[:, 0, 0].sum() / Hm[:, 0].sum()),
+               attempts=int(np.sum(att[:, 3] >= 0)), confirmed=int(np.sum(att[:, 3] == 1)))
+    for j, ph in enumerate(PHASES):
+        out[ph] = {f"q{q}": [quantile(Hg[j], q / 100), quantile(Hm[:, j].sum(0), q / 100)] for q in (50, 75, 90)}
+    T = att[(att[:, 3] == 1) & (att[:, 4] >= 0)]
+    T = T[:, 4] - T[:, 1]
+    out["confirmed_trend"] = [int(len(T))] + [float(np.quantile(T, q, method="inverted_cdf")) if len(T) else np.nan for q in (0.5, 0.75, 0.9)]
     x = done[~rev]
     for name, k in (("inside", x[:, 5] == 0), ("past", x[:, 5] == 1), ("bull", x[:, 4] == 1), ("sell", x[:, 4] == -1),
                     ("cont", x[:, 4] == x[:, 3]), ("turn", x[:, 4] != x[:, 3])):
@@ -814,54 +805,60 @@ def describe(ev, Hg, Hm):
     return out
 
 
+def study_phase(tf, j, G, M):
+    """All length statistics of one phase. G [config, half, length], M [sim, config, half, length]."""
+    g, m = G.sum(1), M.sum(2)
+    N = lambda H: int(H[1:].sum())
+    test = lambda Hg, Hm: dict(n=N(Hg), **lift_p(Hg, Hm))
+    s, (w, b) = scan(g[0], m[:, 0]), counts(g[0])
+    configs = {CFG[i]: test(g[i], m[:, i]) for i in range(1, len(CFG) - j)}         # no "from extreme" for trends
+    if j == 0:                                  # breakout bar counted: one bar longer, direct reversals stay out
+        plus = lambda H: np.concatenate([H[..., :1], np.zeros_like(H[..., :1]), H[..., 1:-2], H[..., -2:].sum(-1, keepdims=True)], -1)
+        configs["breakout bar counted"] = test(plus(g[0]), plus(m[:, 0]))
+    R = dict(main=dict(test(g[0], m[:, 0]), W=int(w.sum()), B=int(b.sum())),
+             halves=[test(G[0, k], M[:, 0, k]) for k in (0, 1)],
+             tol={str(k): lift_p(g[0], m[:, 0], tol=k) for k in (0, 2)},
+             raw=dict(n=int(g[0][8:].sum()), **lift_p(g[0], m[:, 0], stat=raw_share)),
+             configs=configs, numbers=per_number(g[0], m[:, 0]),
+             numbers_alt={CFG[i]: per_number(g[i], m[:, i]) for i in (1, 2)},
+             smallest=[smallest_lift(m[:, 0], a, (7, TFS.index(tf), j)) for a in (0.05, ALPHA_STRICT)],
+             scan=dict(limit=s["limit"], gold=g[0][SCAN].tolist(), expected=[float(x) for x in m[:, 0, SCAN].mean(0)],
+                       **{k: [None if np.isnan(x) else float(x) for x in s[k]] for k in ("z", "ratio", "p")}))
+    pct = lambda H: 100 * H / np.maximum(H[..., 1:].sum(-1, keepdims=True), 1)
+    mp = pct(m[:, 0])
+    return R, np.vstack([pct(g[0]), mp.mean(0), np.quantile(mp, 0.025, axis=0), np.quantile(mp, 0.975, axis=0)])
+
+
 def study_tf(tf, r, sims):
     """Everything for one timeframe; returns the results and the histograms for the chart."""
     t0 = time.time()
     o, h, l, c = ohlc(r)
-    split = int(np.searchsorted(r.index.values, SPLIT))
+    split, key = int(np.searchsorted(r.index.values, SPLIT)), (TFS.index(tf),)
     G = hists(h, l, c, split, Work(len(c)))
-    M = mirrored((o, h, l, c), (TFS.index(tf),), sims, split)
-    ev = events(h, l, c).copy()
-    g, m = G.sum(1), M.sum(2)                   # both halves together: [config, length], [sim, config, length]
-    s = scan(g[0], m[:, 0])
-    N = lambda H: int(H[1:].sum())
-    test = lambda Hg, Hm: dict(n=N(Hg), **lift_p(Hg, Hm))
-    w, b = counts(g[0])
-    R = dict(bars=len(c), first=str(r.index[0]), last=str(r.index[-1]), sims=sims, desc=describe(ev, g[0], m[:, 0]),
-             main=dict(test(g[0], m[:, 0]), W=int(w.sum()), B=int(b.sum())),
-             halves=[test(G[0, k], M[:, 0, k]) for k in (0, 1)],
-             tol={str(k): lift_p(g[0], m[:, 0], tol=k) for k in (0, 2)},
-             raw=dict(n=int(g[0][8:].sum()), **lift_p(g[0], m[:, 0], stat=raw_share)),
-             configs={CFG[i]: test(g[i], m[:, i]) for i in range(1, len(CFG))},
-             numbers=per_number(g[0], m[:, 0]),
-             numbers_alt={CFG[i]: per_number(g[i], m[:, i]) for i in (1, 2)},
-             smallest=[smallest_lift(m[:, 0], a, (7, TFS.index(tf))) for a in (0.05, ALPHA_STRICT)],
-             scan=dict(limit=s["limit"], expected=[float(x) for x in m[:, 0, SCAN].mean(0)],
-                       **{k: [None if np.isnan(x) else float(x) for x in s[k]] for k in ("z", "ratio", "p")}),
-             follow=follow_through(h, l, c, ev))
-    follow_null((o, h, l, c), (TFS.index(tf),), min(sims, 100 if tf == "M1" else 200), R["follow"])
-    # breakout bar included: every length is one bar longer, direct reversals stay out
-    plus = lambda H: np.concatenate([H[..., :1], np.zeros_like(H[..., :1]), H[..., 1:-2], H[..., -2:].sum(-1, keepdims=True)], -1)
-    R["configs"]["breakout bar counted"] = test(plus(g[0]), plus(m[:, 0]))
-    pct = lambda H: 100 * H / np.maximum(H[..., 1:].sum(-1, keepdims=True), 1)
-    mp = pct(m[:, 0])
-    band = np.vstack([pct(g[0]), mp.mean(0), np.quantile(mp, 0.025, axis=0), np.quantile(mp, 0.975, axis=0)])
-    print(f"{tf}: {R['main']['n']:,} consolidations, {sims:,} mirrored series, {time.time() - t0:.0f} s", flush=True)
-    return R, band
+    M = mirrored((o, h, l, c), key, sims, split)
+    att, con = (x.copy() for x in events(h, l, c))
+    R = dict(bars=len(c), first=str(r.index[0]), last=str(r.index[-1]), sims=sims,
+             desc=describe(att, con, G[0].sum(1), M[:, 0].sum(2)), timing=timing(h, l, c, att))
+    R["desc"].update(timing_null((o, h, l, c), key, min(sims, 100 if tf == "M1" else 200), R["timing"]))
+    bands = {}
+    for j, ph in enumerate(PHASES):
+        R[ph], bands[ph] = study_phase(tf, j, G[:, j], M[:, :, j])
+    print(f"{tf}: {R['desc']['consolidations']:,} consolidations, {R['desc']['attempts']:,} attempts, "
+          f"{sims:,} mirrored series, {time.time() - t0:.0f} s", flush=True)
+    return R, bands
 
 
 def verdicts(R):
-    adj = holm([R[tf]["main"]["p"] for tf in JUDGED])
-    for tf, p in zip(JUDGED, adj):
-        x = R[tf]
-        x["holm"] = float(p)
-        lift, both = x["main"]["lift"], all(h["lift"] > 1 for h in x["halves"])
-        if p < 0.05 and lift >= 1.10 and both:
-            x["verdict"] = "Pattern"
-        elif x["smallest"][1] <= 1.25:
-            x["verdict"] = "No practical pattern" if p < 0.05 and lift > 1 and lift < 1.10 else "No pattern"
-        else:
-            x["verdict"] = "Can't tell"
+    for ph in PHASES:
+        for tf, p in zip(JUDGED, holm([R[tf][ph]["main"]["p"] for tf in JUDGED])):
+            x = R[tf][ph]
+            x["holm"], lift = float(p), x["main"]["lift"]
+            if p < 0.05 and lift >= 1.10 and all(h["lift"] > 1 for h in x["halves"]):
+                x["verdict"] = "Pattern"
+            elif p < 0.05 and lift < 1.10:
+                x["verdict"] = "No practical pattern"
+            else:
+                x["verdict"] = "No pattern" if x["smallest"][1] <= 1.25 else "Can't tell"
 
 
 def plain(x):
@@ -876,6 +873,16 @@ def plain(x):
 def run(a):
     t = time.time()
     bars = gold()
+    if a.dry:                                   # a mirrored series poses as gold: exercises the code, shows no gold result
+        for tf in TFS:
+            b = ohlc(bars[tf])
+            o, h, l, c = (x.copy() for x in b)
+            F, G = factors(*b)
+            f = flips([SEED, 9, TFS.index(tf)], len(c))
+            op = np.r_[o[0], np.where(f, G[:, 3], F[:, 3])[1:]]
+            chain([x[0] for x in b], F, G, f, h, l, c)
+            op[1:] *= c[:-1]
+            bars[tf] = pd.DataFrame(dict(o=op, h=h, l=l, c=c), index=bars[tf].index)
     R, bands = {}, {}
     for tf in TFS:
         R[tf], bands[tf] = study_tf(tf, bars[tf], a.sims_m1 if tf == "M1" else a.sims)
@@ -889,59 +896,62 @@ def run(a):
     with open(os.path.join(a.out, "README.md"), "w") as f:
         f.write(report(R, rows, os.path.basename(os.path.normpath(a.out))))
     print(f"wrote {a.out} in {time.time() - t:.0f} s")
-    for tf in JUDGED:
-        x = R[tf]
-        print(f"{tf:<4} n {x['main']['n']:>8,}  lift {x['main']['lift']:.3f}  p {x['main']['p']:.4f}  Holm {x['holm']:.3f}  {x['verdict']}")
+    for ph in PHASES:
+        for tf in JUDGED:
+            x = R[tf][ph]
+            print(f"{ph:<14}{tf:<4} n {x['main']['n']:>8,}  lift {x['main']['lift']:.3f}  p {x['main']['p']:.4f}  Holm {x['holm']:.3f}  {x['verdict']}")
     return 0 if all(r["match"] for r in rows) else 1
 
 
 # ------------------------------------------------------------------ chart and report
-def chart(tf, x, band, path):
+def chart(tf, x, bands, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ink, soft, grid, blue = "#191919", "#666666", "#e7e7e7", "#257de0"
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.edgecolor": "#c4c4c4", "text.color": ink,
                          "axes.labelcolor": soft, "xtick.color": soft, "ytick.color": soft})
-    fig, ax = plt.subplots(2, 1, figsize=(11, 6.6), sharex=True, height_ratios=[3, 2], facecolor="#ffffff")
+    fig, axes = plt.subplots(2, 2, figsize=(17, 7), sharex=True, height_ratios=[3, 2], facecolor="#ffffff")
     n = np.arange(1, 111)
-    g, mean, lo, hi = band[:, 1:111]
     shown = [k for k in KIHON if k <= 110]
-    base = np.where(mean * x["main"]["n"] / 100 >= 2, mean, np.nan)     # no ratio where under 2 lengths are expected
-    ratio = [v / base for v in (g, mean, lo, hi)]
-    for i, y in enumerate(((g, mean, lo, hi), ratio)):
-        ax[i].set_facecolor("#ffffff")
+    for ax, ph in zip(axes.T, PHASES):
+        m = x[ph]["main"]
+        g, mean, lo, hi = bands[ph][:, 1:111]
+        base = np.where(mean * m["n"] / 100 >= 2, mean, np.nan)         # no ratio where under 2 lengths are expected
+        ratio = [v / base for v in (g, mean, lo, hi)]
+        for a, y in zip(ax, ((g, mean, lo, hi), ratio)):
+            for k in shown:
+                a.axvspan(k - 1.5, k + 1.5, color="#eda100", alpha=0.18, lw=0, label="kihon number ±1" if k == 9 else None)
+            a.fill_between(n, y[2], y[3], color="#8a8a8a", alpha=0.35, lw=0, label="mirrored gold, 95% band")
+            a.plot(n, y[1], color=soft, lw=1.5, ls="--", label="mirrored gold, average")
+            a.plot(n, y[0], color=blue, lw=2, label="gold")
+            a.grid(axis="y", color=grid, lw=0.8)
+            a.set_axisbelow(True)
+            a.spines[["top", "right"]].set_visible(False)
+        log = tf not in ("D1", "H4")            # too many empty lengths there for a log axis
+        if log:
+            ax[0].set_yscale("log")
+            ax[0].set_ylim(np.r_[g[g > 0], mean[mean > 0]].min() * 0.7, max(g.max(), mean.max()) * 1.5)
+        else:
+            ax[0].set_ylim(0, None)
+        ax[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}%"))
+        ax[0].yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        ax[0].set_ylabel(f"share of {ph}s" + (" (log)" if log else ""))
         for k in shown:
-            ax[i].axvspan(k - 1.5, k + 1.5, color="#eda100", alpha=0.18, lw=0, label="kihon number ±1" if k == 9 else None)
-        ax[i].fill_between(n, y[2], y[3], color="#8a8a8a", alpha=0.35, lw=0, label="mirrored gold, 95% band")
-        ax[i].plot(n, y[1], color=soft, lw=1.5, ls="--", label="mirrored gold, average")
-        ax[i].plot(n, y[0], color=blue, lw=2, label="gold")
-        ax[i].grid(axis="y", color=grid, lw=0.8)
-        ax[i].set_axisbelow(True)
-        ax[i].spines[["top", "right"]].set_visible(False)
-    log = tf not in ("D1", "H4")                # too many empty lengths there for a log axis
-    if log:
-        ax[0].set_yscale("log")
-        ax[0].set_ylim(np.r_[g[g > 0], mean[mean > 0]].min() * 0.7, max(g.max(), mean.max()) * 1.5)
-    else:
-        ax[0].set_ylim(0, None)
-    ax[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}%"))
-    ax[0].yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    ax[0].set_ylabel("share of consolidations" + (" (log)" if log else ""))
-    for k in shown:
-        ax[0].annotate(str(k), (k, 1.0), xycoords=("data", "axes fraction"), ha="center", va="bottom", fontsize=8, color=soft)
-    ax[1].set_ylabel("gold / mirrored average")
-    r = 1.1 * np.nanmax(np.abs(np.array(ratio) - 1))
-    ax[1].set_ylim(max(0, 1 - r), 1 + r)
-    ax[1].set_xlabel("length in bars (start bar up to, not including, the breakout bar)")
-    ax[1].set_xticks(range(0, 111, 10))
-    ax[1].set_xlim(0, 111)
-    ax[0].legend(loc="upper right", frameon=False)
-    m = x["main"]
-    fig.suptitle(f"{tf} gold consolidations: {m['n']:,} lengths, kihon lift {m['lift']:.3f}, corrected p {x['holm']:.3f}: {x['verdict'].lower()}",
-                 x=0.07, ha="left", fontsize=12, y=0.985)
+            ax[0].annotate(str(k), (k, 1.0), xycoords=("data", "axes fraction"), ha="center", va="bottom", fontsize=8, color=soft)
+        ax[0].set_title(f"{ph.capitalize()}s: {m['n']:,} lengths, kihon lift {m['lift']:.3f}, corrected p {x[ph]['holm']:.3f}: "
+                        f"{x[ph]['verdict'].lower()}", loc="left", fontsize=11, pad=18)
+        ax[1].set_ylabel("gold / mirrored average")
+        r = 1.1 * np.nanmax(np.abs(np.array(ratio) - 1))
+        ax[1].set_ylim(max(0, 1 - r), 1 + r)
+        ax[1].set_xticks(range(0, 111, 10))
+        ax[1].set_xlim(0, 111)
+    axes[0, 1].legend(loc="upper right", frameon=False)
+    axes[1, 0].set_xlabel("bars from the start bar up to, not including, candle 1 of the confirmed breakout")
+    axes[1, 1].set_xlabel("bars from candle 1 up to, not including, the bar where the Chikou is back in price (every attempt)")
+    fig.suptitle(f"{tf} gold", x=0.045, ha="left", fontsize=13)
     fig.tight_layout()
-    fig.savefig(path, dpi=130)
+    fig.savefig(path, dpi=120)
     plt.close(fig)
 
 
@@ -949,81 +959,91 @@ def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(map(str, r)) + " |" for r in rows]) + "\n"
 
 
-def report(R, rows, date):
+def report(R, rows, name):
     f3, f4, pc = (lambda v: f"{v:.3f}"), (lambda v: f"{v:.4f}"), (lambda v: f"{100 * v:.1f}%")
     lp = lambda x: f"{x['lift']:.3f} (p {x['p']:.3f}, n {x['n']:,})"
     tag = lambda tf: tf if tf in JUDGED else f"{tf} (interest only)"
     order = JUDGED + ["W1", "MN"]
     d1 = R["M1"]
-    out = [f"# Gold consolidation length and kihon suchi: results {date}\n",
+    both = lambda head, row: [y for ph in PHASES for y in (f"**{ph.capitalize()} length**\n", table(["TF"] + head(ph), [[tag(tf)] + row(ph, R[tf][ph]) for tf in order]))]
+    out = [f"# Gold consolidation and trend length and kihon suchi: results {name}\n",
            "Written by `utilities/kihon-consolidation/study.py run`. Definitions, method and verdict rules: "
-           "`investigations/consolidation-kihon/SPECS.md`. Discussion: `experiments/EXPERIMENTAL-NOTES.md` §96.\n",
+           "`investigations/consolidation-kihon/SPECS.md`. Discussion: `experiments/EXPERIMENTAL-NOTES.md` §97. "
+           "`results/2026-12-22/` is the earlier version with another breakout rule (§96).\n",
            f"HistData XAUUSD spot bid (not the XM feed), {d1['first'][:10]} to {d1['last'][:10]} server time. "
            f"{R['D1']['sims']:,} mirrored series per timeframe, {d1['sims']:,} on M1. Seed {SEED}.\n",
            "**Lift** is gold's kihon contrast divided by the mirrored average: 1.00 means no more kihon lengths than chance. "
-           "n counts lengths of 1 bar or more; direct reversals (length 0) are listed in table 7.\n",
-           "\n## 1. Verdict\n",
-           table(["TF", "Bars", "n", "Within ±1 / 2-5 away", "Gold contrast", "Mirrored", "Lift", "p", "Holm p", "Lift before 2018", "Lift from 2018",
-                  "Smallest detectable lift (p < 0.05 / hardest Holm step)", "Verdict"],
-                 [[tag(tf), f"{x['bars']:,}", f"{x['main']['n']:,}", f"{x['main']['W']:,} / {x['main']['B']:,}", pc(x["main"]["gold"]),
-                   pc(x["main"]["null"]), f3(x["main"]["lift"]), f4(x["main"]["p"]), f3(x["holm"]) if "holm" in x else "-",
-                   f3(x["halves"][0]["lift"]), f3(x["halves"][1]["lift"]), f"{x['smallest'][0]:.2f} / {x['smallest'][1]:.2f}",
-                   f"**{x['verdict']}**" if "verdict" in x else "not judged"] for tf in order for x in [R[tf]]]),
-           "\nTimeframes share one price history, so agreement between them is not independent proof.\n",
-           "\n## 2. Halves and other settings\n",
-           table(["TF", "Before 2018-01-01", "From 2018-01-01", "Settings 10/30/60", "Settings 7/22/44"],
-                 [[tag(tf), lp(x["halves"][0]), lp(x["halves"][1]), lp(x["configs"]["10/30/60"]), lp(x["configs"]["7/22/44"])] for tf in order for x in [R[tf]]]),
-           "\n## 3. Sensitivity\n",
-           table(["TF", "Breakout by alignment alone", "Breakout bar counted", "Counted from the previous trend's extreme"],
-                 [[tag(tf)] + [lp(R[tf]["configs"][k]) for k in ("align alone", "breakout bar counted", "from extreme")] for tf in order]),
-           "\n## 4. Tolerance and raw share\n",
-           table(["TF", "Lift, exact number (±0)", "Lift, ±2", "Lengths of 8+", "Raw share within ±1, gold", "Mirrored", "p"],
-                 [[tag(tf), f"{x['tol']['0']['lift']:.3f} (p {x['tol']['0']['p']:.3f})", f"{x['tol']['2']['lift']:.3f} (p {x['tol']['2']['p']:.3f})",
-                   f"{x['raw']['n']:,}", pc(x["raw"]["gold"]), pc(x["raw"]["null"]), f3(x["raw"]["p"])] for tf in order for x in [R[tf]]]),
-           "\nThe raw share moves whenever gold's ranges are simply longer or shorter than the mirrored ones, so it is not used for the verdict.\n",
-           "\n## 5. Each number on its own\n",
-           "Count within ±1 / count 2-5 bars away, lift, p, and q (Benjamini-Hochberg within the timeframe; **bold** = q under 0.10). "
-           "\"Few\" = fewer than 10 lengths expected, not tested.\n"]
+           "n counts lengths of 1 bar or more; direct reversals (length 0) are listed in table 7. Trend lengths cover every breakout attempt, failed ones included.\n",
+           "\n## 1. Verdict\n"]
+    out += both(lambda ph: ["n", "Within ±1 / 2-5 away", "Gold contrast", "Mirrored", "Lift", "p", "Holm p", "Lift before 2018", "Lift from 2018",
+                            "Smallest detectable lift (p < 0.05 / hardest Holm step)", "Verdict"],
+                lambda ph, x: [f"{x['main']['n']:,}", f"{x['main']['W']:,} / {x['main']['B']:,}", pc(x["main"]["gold"]), pc(x["main"]["null"]),
+                               f3(x["main"]["lift"]), f4(x["main"]["p"]), f3(x["holm"]) if "holm" in x else "-", f3(x["halves"][0]["lift"]),
+                               f3(x["halves"][1]["lift"]), f"{x['smallest'][0]:.2f} / {x['smallest'][1]:.2f}", f"**{x['verdict']}**" if "verdict" in x else "not judged"])
+    out += ["Timeframes share one price history, so agreement between them is not independent proof.\n", "\n## 2. Halves and other settings\n"]
+    out += both(lambda ph: ["Before 2018-01-01", "From 2018-01-01", "Settings 10/30/60", "Settings 7/22/44"],
+                lambda ph, x: [lp(x["halves"][0]), lp(x["halves"][1]), lp(x["configs"]["10/30/60"]), lp(x["configs"]["7/22/44"])])
+    out.append("\n## 3. Sensitivity\n")
+    sens = ["confirmed at 17", "confirmed at 26", "no confirmation", "outside the range"]
+    keys = dict(consolidation=sens + ["breakout bar counted", "from extreme"], trend=sens)
+    out += both(lambda ph: [k.capitalize().replace("From extreme", "Counted from the previous trend's extreme") for k in keys[ph]],
+                lambda ph, x: [lp(x["configs"][k]) for k in keys[ph]])
+    out.append("\n## 4. Tolerance and raw share\n")
+    out += both(lambda ph: ["Lift, exact number (±0)", "Lift, ±2", "Lengths of 8+", "Raw share within ±1, gold", "Mirrored", "p"],
+                lambda ph, x: [f"{x['tol']['0']['lift']:.3f} (p {x['tol']['0']['p']:.3f})", f"{x['tol']['2']['lift']:.3f} (p {x['tol']['2']['p']:.3f})",
+                               f"{x['raw']['n']:,}", pc(x["raw"]["gold"]), pc(x["raw"]["null"]), f3(x["raw"]["p"])])
+    out += ["The raw share moves whenever gold's phases are simply longer or shorter than the mirrored ones, so it is not used for the verdict.\n",
+            "\n## 5. Each number on its own\n",
+            "Count within ±1 / count 2-5 bars away, lift, p, and q (Benjamini-Hochberg within the timeframe and phase; **bold** = q under 0.10). "
+            "\"Few\" = fewer than 10 lengths expected, not tested.\n"]
     cell = lambda r: f"{r['within']:,} / {r['near']:,}: " + ("few" if r["p"] is None else ("**" if r["q"] < 0.1 else "") +
                                                             f"{r['lift']:.2f}, p {r['p']:.3f}, q {r['q']:.2f}" + ("**" if r["q"] < 0.1 else ""))
-    out += [table(["Number"] + [tag(tf) for tf in order], [[k] + [cell(R[tf]["numbers"][j]) for tf in order] for j, k in enumerate(KIHON)]),
-            "\n## 6. Scan of every length from 2 to 110\n",
-            "Each length against the lengths up to 5 bars away, compared with the mirrored series. The limit is the |z| that 95% of mirrored series "
-            "never pass anywhere in the scan (lengths expected fewer than twice are left out), so about 1 timeframe in 20 shows something by chance. Kihon = within ±1 of a kihon number.\n"]
-    srows = []
-    for tf in order:
-        s = R[tf]["scan"]
+    for ph in PHASES:
+        out += [f"**{ph.capitalize()} length**\n", table(["Number"] + [tag(tf) for tf in order], [[k] + [cell(R[tf][ph]["numbers"][j]) for tf in order] for j, k in enumerate(KIHON)])]
+    out += ["\n## 6. Scan of every length from 2 to 110\n",
+            "Each length against the lengths up to 5 bars away, compared with the mirrored series. The limit is the size of z that 95% of mirrored series "
+            "never pass anywhere in the scan (lengths expected fewer than twice are left out), so about 1 row in 20 shows something by chance. Kihon = within ±1 of a kihon number. "
+            "x = gold's local share divided by the mirrored one, n = gold's count at that length.\n"]
+
+    def scan_row(ph, x):
+        s = x["scan"]
         z = np.array(s["z"], float)             # None (not scanned) becomes NaN
         near = lambda L: min(abs(L - k) for k in KIHON) <= 1
-        say = lambda i: f"{SCAN[i]} ({'kihon' if near(SCAN[i]) else 'not kihon'}, x{s['ratio'][i]:.2f}, z {z[i]:+.1f}, p {s['p'][i]:.3f})"
+        say = lambda i: f"{SCAN[i]} ({'kihon' if near(SCAN[i]) else 'not kihon'}, n {s['gold'][i]:,}, x{s['ratio'][i]:.2f}, z {z[i]:+.1f}, p {s['p'][i]:.3f})"
         top = [i for i in np.argsort(-np.nan_to_num(z, nan=-99)) if not np.isnan(z[i])][:3]
-        srows.append([tag(tf), f"{s['limit']:.2f}", ", ".join(say(i) for i in np.flatnonzero(np.abs(z) > s["limit"])) or "none", int(np.sum(~np.isnan(z))), ", ".join(say(i) for i in top)])
-    out += [table(["TF", "Limit on |z|", "Lengths past the limit", "Lengths scanned", "Three largest excesses"], srows),
-            "\n## 7. What the consolidations look like\n",
-            table(["TF", "All", "Direct reversals (mirrored share)", "n", "Median (mirrored)", "75th (mirrored)", "90th (mirrored)", "Started inside: n, median",
+        return [f"{s['limit']:.2f}", ", ".join(say(i) for i in np.flatnonzero(np.abs(z) > s["limit"])) or "none", int(np.sum(~np.isnan(z))), ", ".join(say(i) for i in top)]
+    out += both(lambda ph: ["Limit on z", "Lengths past the limit", "Lengths scanned", "Three largest excesses"], scan_row)
+    q = lambda v: "-" if v[0] is None else f"{v[0]} ({v[1]})"
+    out += ["\n## 7. What the phases look like\n", "Lengths in bars. Brackets: the mirrored series.\n",
+            table(["TF", "Bars", "Consolidations", "Direct reversals", "Median", "75th", "90th", "Started inside: n, median",
                    "Started past: n, median", "Bull run: n, median", "Selloff: n, median", "Continuation: n, median", "Reversal: n, median"],
-                  [[tag(tf), f"{x['events']:,}", f"{x['direct']:,}, {pc(x['direct'] / x['events'])} ({pc(x['direct_null'])})", f"{x['events'] - x['direct']:,}"] +
-                   [f"{x[f'q{q}']} ({x[f'q{q}_null']})" for q in (50, 75, 90)] +
-                   [f"{x[k][0]:,} ({pc(x[k][0] / (x['events'] - x['direct']))}), {x[k][1]:g}" for k in ("inside", "past", "bull", "sell", "cont", "turn")]
+                  [[tag(tf), f"{R[tf]['bars']:,}", f"{x['consolidations']:,}", f"{x['direct']:,}, {pc(x['direct'] / x['consolidations'])} ({pc(x['direct_null'])})"] +
+                   [q(x["consolidation"][k]) for k in ("q50", "q75", "q90")] +
+                   [f"{x[k][0]:,} ({pc(x[k][0] / (x['consolidations'] - x['direct']))}), {x[k][1]:g}" for k in ("inside", "past", "bull", "sell", "cont", "turn")]
                    for tf in order for x in [R[tf]["desc"]]]),
-            "\nLengths in bars; medians after the direct reversals are taken out.\n",
-            "\n## 8. Breakout follow-through\n",
-            "Breakouts after a kihon length (±1) against breakouts after lengths 2-5 bars away. The difference is averaged inside each number's "
-            "neighbourhood; p (two-sided) comes from 5,000 shuffles of the kihon label there. \"Mirrored difference\" is the same number averaged over 200 mirrored series (100 on M1), with gold's rank around it "
-            "as p: it shows what the Chikou's look-back does on its own. No spread, no trading rules.\n"]
-    ho = dict(zip(JUDGED, holm([R[tf]["follow"]["move"]["p"] for tf in JUDGED])))
-    frows = []
-    nul = lambda q, k, nd: f"{k * q['null_diff']:+.{nd}f} (p {q['null_p']:.3f})"
-    for tf in order:
-        x = R[tf]["follow"]
-        m, r, t = x["move"], x["race"], x["trend"]
-        frows.append([tag(tf), f"{m['n_kihon']:,} / {m['n_near']:,}", f"{m['kihon']:+.3f} / {m['near']:+.3f}", f"{m['diff']:+.3f} (p {m['p']:.3f}" + (f", Holm {ho[tf]:.2f})" if tf in ho else ")"), nul(m, 1, 3), f"{pc(r['kihon'])} of {r['n_kihon']:,} / {pc(r['near'])} of {r['n_near']:,}", f"{100 * r['diff']:+.1f} pts (p {r['p']:.3f})", nul(r, 100, 1),
-                      x["both_in_one_bar"], f"{t['kihon']:.1f} / {t['near']:.1f}", f"{t['med_kihon']:g} / {t['med_near']:g}", f"{t['diff']:+.2f} (p {t['p']:.3f})", nul(t, 1, 2)])
-    out += [table(["TF", "n: kihon / near", "Move after 26 bars, ATR", "Difference", "Mirrored difference", "+1 ATR before -1 ATR", "Difference", "Mirrored difference",
-                   "Left out (both in one bar)", "Trend length, mean bars", "Median", "Difference in means", "Mirrored difference"], frows),
-            "\n## 9. Ten consolidations counted twice\n", "Picked at random and counted again from the M1 file by separate plain-Python code.\n",
-            table(["TF", "Start", "Breakout bar", "Bars", "Direction", "Recount", "Same"],
-                  [[r["tf"], r["start"][:16], r["end"][:16], r["bars"], r["direction"], r["recount"], "yes" if r["match"] else "NO"] for r in rows]),
+            "Percentiles and medians are taken without the direct reversals. The first trend in the data has no consolidation before it.\n",
+            table(["TF", "Attempts", "Mirrored attempts, average", "Confirmed", "Mirrored", "Trend, every attempt: median", "75th", "90th", "Confirmed trends: n", "median / 75th / 90th"],
+                  [[tag(tf), f"{x['attempts']:,}", f"{x['attempts_null']:,.0f}", f"{x['confirmed']:,}, {pc(x['confirmed'] / x['attempts'])}", pc(x["confirmed_null"])] +
+                   [q(x["trend"][k]) for k in ("q50", "q75", "q90")] + [f"{x['confirmed_trend'][0]:,}", " / ".join(f"{v:g}" for v in x["confirmed_trend"][1:])]
+                   for tf in order for x in [R[tf]["desc"]]]),
+            "\n## 8. Do breakouts at kihon times work better?\n",
+            "Attempts (or confirmed breakouts) that come a kihon number of bars (±1) after the consolidation started, against those 2-5 bars away. The difference is averaged inside each "
+            "number's neighbourhood; p (two-sided) comes from 5,000 shuffles of the kihon label there. \"Mirrored difference\" is the same number averaged over 200 mirrored series (100 on M1), "
+            "with gold's rank around it as p: it shows what the Chikou's look-back does on its own. No spread, no trading rules.\n"]
+    for k, title, unit, f in (("confirm", "Confirmation rate", 100, 1), ("move", "Follow-through: move from candle 9 over the next 26 bars, in ATR(14)", 1, 3)):
+        ho = dict(zip(JUDGED, holm([R[tf]["timing"][k]["p"] for tf in JUDGED])))
+        u = "%" if k == "confirm" else ""
+        pts = " pts" if k == "confirm" else ""
+        sign = "" if k == "confirm" else "+"
+        out += [f"**{title}**\n",
+                table(["TF", "n: kihon / near", "Kihon", "Near", "Difference", "p", "Holm p", "Mirrored difference", "p around it"],
+                      [[tag(tf), f"{x['n_kihon']:,} / {x['n_near']:,}", f"{unit * x['kihon']:{sign}.{f}f}{u}", f"{unit * x['near']:{sign}.{f}f}{u}", f"{unit * x['diff']:+.{f}f}{pts}", f3(x["p"]),
+                        f3(ho[tf]) if tf in ho else "-", f"{unit * x['null_diff']:+.{f}f}{pts}", f3(x["null_p"])] for tf in order for x in [R[tf]["timing"][k]]])]
+    out += ["\n## 9. Ten consolidations and trends counted twice\n",
+            "Picked at random and counted again from the M1 file by separate plain-Python code. Recount: consolidation / trend bars.\n",
+            table(["TF", "Start", "Candle 1", "Bars", "Direction", "Trend ends", "Trend bars", "Failed attempts", "Recount", "Same"],
+                  [[r["tf"], r["start"], r["breakout"], r["bars"], r["direction"], r["trend_end"], r["trend_bars"], r["failed_attempts"], r["recount"],
+                    "yes" if r["match"] else "NO"] for r in rows]),
             "\n## Charts\n"] + [f"![{tf}](lengths-{tf}.png)\n" for tf in JUDGED]
     return "\n".join(out)
 
@@ -1036,7 +1056,8 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--sims", type=int, default=1000, help="mirrored series per timeframe")
     r.add_argument("--sims-m1", type=int, default=500)
-    r.add_argument("--out", default=os.path.join(HERE, "results", dt.date.today().isoformat()))
+    r.add_argument("--out", default=os.path.join(HERE, "results", dt.date.today().isoformat() + "-confirmed"))
+    r.add_argument("--dry", action="store_true", help="a mirrored series poses as gold, to try the code without seeing a gold result")
     r.set_defaults(f=run)
     a = ap.parse_args()
     sys.exit(a.f(a))

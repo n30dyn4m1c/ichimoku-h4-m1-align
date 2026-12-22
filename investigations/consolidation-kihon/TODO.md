@@ -47,6 +47,8 @@ _Claude Code keeps this file updated. Read it first in every session. Lives in `
 - 2026-12-22, M1 counter: hand-made series pass both ways up, no look-ahead past candle 9 at 40 cuts, `align` equals `vpssim.ichi()`, plain-Python recount agrees on 600 of 600 random consolidations and trends and on 10 of 10 gold ones (2 each on D1, H4, H1). One M1 series with every variant takes 0.32 s on 4 threads.
 - 2026-12-22, M2: full `selftest` passes in 54 s. Random walk matches the SPECS.md table (consolidation 27 / 68 bars, trend 9 / 40, trend ends on bar 26 with 8.5%, 36.2% of attempts confirmed). False alarms at p <= 0.05: 3.8% consolidation, 4.2% trend (400 series).
 - 2026-12-22, M2 smallest detectable lift, p < 0.05 / p < 0.05/7 (200 series). Consolidation: D1 1.58/2.05, H4 1.23/1.25, H1 1.11/1.14, M30 1.08/1.10, M15 1.06/1.08, M5 1.03/1.05, M1 1.01/1.02. Trend: D1 1.37/1.52, H4 1.15/1.22, H1 1.07/1.09, M30 1.05/1.07, M15 1.04/1.06, M5 1.02/1.03, M1 1.01/1.01. H4 consolidation is right on the 1.25 limit; the full run's 1,000 series decide.
+- 2026-12-22, M2 extra probe (not in the script): random bars with bar-to-bar momentum or bounce of up to 0.1, against their own mirrored copies, 6 million bars each. Consolidation lift 0.993 to 1.003, trend lift 0.996 at -0.1 up to 1.011 at +0.1 (noise about 0.004). So ordinary serial correlation can move the trend lift by about 1% with no kihon pattern: a significant p on M5 or M1 with a lift near 1.01 is not evidence. No rule changed; the 1.10 limit already covers it.
+- 2026-12-22, M3 code: full run written and dry-run (`run --dry`: a mirrored series poses as gold). Committed before the first gold run.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -59,3 +61,7 @@ All of these were made before any gold result of this version was seen.
 - An attempt on the start bar itself is allowed (that is how a direct reversal of length 0 arises); if it fails the consolidation carries on.
 - "No confirmation" ends a consolidation at the first alignment. "Outside the range" uses the high and low from the start bar to the bar before the breakout, failed attempts included.
 - "Breakout bar counted" and "from the trend's extreme" only change consolidation lengths; trend length already counts candle 1.
+- A significant p with a lift under 1.10 reads "No practical pattern" whatever the sample size, as the sentence under the verdict table says.
+- Section 7 measures also get a mirrored difference beside the shuffle the spec asks for (200 series, 100 on M1), because the look-back can tie outcome to timing on pure noise.
+- Attempts on the first trend have no consolidation start, so they are in the trend lengths but not in the confirmation rate by count.
+- Timeframes run one after another with every core on one timeframe's mirrored series, instead of several timeframes at once: same use of the machine, less memory.
