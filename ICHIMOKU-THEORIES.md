@@ -375,6 +375,10 @@ not implemented):
   chance** (notes §96): no pattern from H1 down to M1 over 2009–2026, too few
   ranges to tell on D1 and H4. A peak near 26 bars does appear, but random
   data has it too, because the Chikou and the cloud look back 26 bars.
+- **Neither do gold's trends** (notes §97, with breakouts confirmed by the 9th
+  candle): no kihon pattern in consolidation or trend length on any timeframe,
+  and breakouts at kihon counts are not confirmed more often. Trends do end on
+  bar 26 unusually often, but the bump moves to 22 or 30 with the Kijun setting.
 - **Self-fulfilling component.** Because many traders use 9/26/52 and watch
   change days, some clustering of turning points around these dates is
   inevitable — which makes the theories hard to falsify either way.
