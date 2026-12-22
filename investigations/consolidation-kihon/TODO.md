@@ -47,7 +47,7 @@ _Claude Code keeps this file updated. Read it first in every session. Lives in `
 - 2026-12-22, M2: `selftest` passes in 74 s. Random walk: median 9, 90th percentile 34, breakout chance 5.3% on bar 17 and 7.1% on bar 26, kihon beats 1,000 of 1,000 shifted sets on noise. False alarms 5.2% of 400.
 - 2026-12-22, M2 smallest detectable lift (80% power, p < 0.05 / p < 0.05/7, 200 series): D1 1.47/1.57, H4 1.18/1.23, H1 1.09/1.12, M30 1.07/1.08, M15 1.05/1.08, M5 1.03/1.04, M1 1.01/1.02.
 - 2026-12-22, M2 extra probe (not in the script): random series with bar-to-bar momentum or bounce of up to 0.1 give lifts of 0.997 to 1.002, so ordinary serial correlation does not fake a kihon contrast.
-- Next: commit, then the first gold run.
+- 2026-12-22, M3 code: full run written and dry-run on a mirrored series posing as gold (lifts 0.92 to 1.06, nothing found). Committed before the first gold run.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
@@ -62,7 +62,8 @@ All made before any gold result was seen.
 - For ±0 and ±2 the neighbours are the lengths from just outside the window to 5 bars away.
 - Halves are assigned by the start bar; both halves come from the same full-length series, so they add up to the total.
 - Per-number tests need 10 or more expected lengths in window plus neighbours; Benjamini-Hochberg runs within each timeframe.
-- The scan compares each length with those up to 5 bars away and uses the 95% limit of the largest |z| in a whole mirrored scan, because 1,000 ranks can't pass a correction for 109 lengths.
+- The scan compares each length with those up to 5 bars away and uses the 95% limit of the largest |z| in a whole mirrored scan, because 1,000 ranks can't pass a correction for 109 lengths. Lengths expected fewer than twice are not scanned.
 - "Previous trend's extreme" runs from the breakout bar to the start bar inclusive, first occurrence, since the start bar itself can make the high.
 - Follow-through: each length belongs to its nearest kihon number (the lower on a tie). A bar that touches both +1 and -1 ATR is left out and counted. p-values two-sided.
 - 1,000 mirrored series per timeframe, 500 on M1 (the spec's minimum; about 4 minutes).
+- Follow-through also shows the same differences in mirrored series, beside the shuffle the spec asks for. A dry run on one mirrored series (no gold result seen) gave trend length p 0.001 on M1, so the shuffle alone is fooled by the Chikou's look-back.
