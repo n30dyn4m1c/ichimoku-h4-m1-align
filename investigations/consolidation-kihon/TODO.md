@@ -3,7 +3,7 @@
 _Claude Code keeps this file updated. Read it first in every session. Lives in `investigations/consolidation-kihon/`; the root `TODO.md` is a different list._
 
 ## Status
-**Current milestone:** M2
+**Current milestone:** M3
 **Last updated:** 2026-12-22
 **Blockers / questions for the user:** none
 
@@ -16,11 +16,11 @@ _Claude Code keeps this file updated. Read it first in every session. Lives in `
 - [x] Verify: `selftest` passes on the hand-made series and shows no look-ahead; 10 real consolidations and their trends re-counted by separate code
 
 ### M2: Prove the test works, before any gold result
-- [ ] Mirrored-series generator; check that every bar stays valid (high >= open, close, low) and bar sizes are kept
-- [ ] Kihon contrast, lift and p-value
-- [ ] Random-walk check against the table in SPECS.md
-- [ ] False-alarm check and planted-pattern check; log the smallest detectable lift per timeframe
-- [ ] Verify: `selftest` covers all three. Commit before running gold, so the method is on record first
+- [x] Mirrored-series generator; check that every bar stays valid (high >= open, close, low) and bar sizes are kept
+- [x] Kihon contrast, lift and p-value
+- [x] Random-walk check against the table in SPECS.md
+- [x] False-alarm check and planted-pattern check; log the smallest detectable lift per timeframe
+- [x] Verify: `selftest` covers all three. Commit before running gold, so the method is on record first
 
 ### M3: Gold results
 - [ ] Main run for consolidation length and trend length, D1 to M1, plus W1 and MN for interest
@@ -45,6 +45,8 @@ _Claude Code keeps this file updated. Read it first in every session. Lives in `
 - 2026-12-22, M1 data: HistData XAUUSD 2009-03-15 17:00 to 2026-11-13 16:58 New York time, 6,189,770 M1 bars. Only 2026-12 missing (not published yet); 2023 has fewer bars (308,812).
 - 2026-12-22, M1 bars after dropping the last: MN 212, W1 921, D1 4,567, H4 27,334, H1 105,062, M30 208,936, M15 416,796, M5 1,247,170, M1 6,188,030.
 - 2026-12-22, M1 counter: hand-made series pass both ways up, no look-ahead past candle 9 at 40 cuts, `align` equals `vpssim.ichi()`, plain-Python recount agrees on 600 of 600 random consolidations and trends and on 10 of 10 gold ones (2 each on D1, H4, H1). One M1 series with every variant takes 0.32 s on 4 threads.
+- 2026-12-22, M2: full `selftest` passes in 54 s. Random walk matches the SPECS.md table (consolidation 27 / 68 bars, trend 9 / 40, trend ends on bar 26 with 8.5%, 36.2% of attempts confirmed). False alarms at p <= 0.05: 3.8% consolidation, 4.2% trend (400 series).
+- 2026-12-22, M2 smallest detectable lift, p < 0.05 / p < 0.05/7 (200 series). Consolidation: D1 1.58/2.05, H4 1.23/1.25, H1 1.11/1.14, M30 1.08/1.10, M15 1.06/1.08, M5 1.03/1.05, M1 1.01/1.02. Trend: D1 1.37/1.52, H4 1.15/1.22, H1 1.07/1.09, M30 1.05/1.07, M15 1.04/1.06, M5 1.02/1.03, M1 1.01/1.01. H4 consolidation is right on the 1.25 limit; the full run's 1,000 series decide.
 
 ## Decisions
 <!-- Non-obvious choices made during the run, each with a one-line reason. -->
