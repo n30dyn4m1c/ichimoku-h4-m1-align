@@ -10114,3 +10114,22 @@ HistData XAUUSD M1, 2009-03-16 to 2026-11-13. "Smallest lift" is what the test f
 - **No.** From D1 to M1 no difference is significant, and the confirmation rate at kihon counts is lower on six of the seven timeframes.
 
 **Limits:** HistData spot bid, not the XM feed; fewer M1 bars in 2023. The timeframes share one price history, so their agreement is not independent proof. On M5 and M1 a lift of about 1.01 can also come from ordinary momentum between bars. One market and one definition; taito suchi, spreads and trading rules were not tested. This does not retest §67. Not run in MT5. Nothing was added to any EA. All tables and charts: `utilities/kihon-consolidation/results/2026-12-22-confirmed/`.
+
+## 98. Close alerts: stop losses reported, dollar result on every close (2026-12-23)
+
+**File:** `experiments/experimental-keylevel-stall-fix-vps-ea.mq5` (§89, the source of the build live on the VPS). **Not on the VPS yet. Main builds and §92 not changed.** They have the same gap.
+
+**Problem (user):** no Telegram message when a stop loss is hit.
+
+**Cause:** the broker closes a trade at its stop loss, so the EA only finds out afterwards. The one function that looked for such closes, `DetectBrokerTP()`, returned without a message unless the reason was a take profit. Stop losses (break-even and trailed stops too), margin stop-outs, closes by hand and every reversal closed by the broker were never sent. Telegram itself was not at fault, and the push notification was missing as well.
+
+**Change**
+
+- The EA keeps a list of its open positions. At the end of each once-a-minute pass, a position that has gone without an alert is looked up in the history and reported with the reason and price: `Close GOLDm# Long M15 (stop loss hit @ 4280.10) | P/L -$12.49`.
+- **Every close alert now ends with the dollar result:** kumo touch, rejection, key level, superseded, Friday flat, profit floor and reversals as well. It is the net of profit, swap, commission and fees over the whole trade.
+- After its own close the EA waits up to 0.5 s for the deal to reach the history. If it is later than that, the alert says `P/L to follow` and a second one brings the amount.
+- Trading rules unchanged: the key-level hold and re-entry lock after a take profit work as before. The start message now names §98, so it shows which build is running.
+
+**Limits:** the alert comes at the next M1 bar, up to about a minute after the stop is hit. A trade that closes while the EA is not running is not reported.
+
+**Verified:** passes `mq5check.py` (the stub gained the deal fields used here); the EA's own functions were run in a C++ harness with a mocked account: stop loss, take profit, stop-out, by hand, partial close, late or missing deal, two stops in one pass, no doubles. **Not done:** MetaEditor compile, strategy tester, VPS run.

@@ -28,10 +28,11 @@ enum ENUM_POS_D { POSITION_SL, POSITION_TP, POSITION_PRICE_OPEN, POSITION_PRICE_
 enum { POSITION_TYPE_BUY, POSITION_TYPE_SELL };
 enum ENUM_ORDER_TYPE { ORDER_TYPE_BUY, ORDER_TYPE_SELL };
 enum ENUM_DEAL_I { DEAL_MAGIC, DEAL_ENTRY, DEAL_TIME, DEAL_REASON, DEAL_POSITION_ID, DEAL_TYPE };
+enum ENUM_DEAL_S { DEAL_SYMBOL, DEAL_COMMENT };
 enum { DEAL_TYPE_BUY = 0, DEAL_TYPE_SELL = 1, DEAL_TYPE_BALANCE = 2 };
-enum ENUM_DEAL_D { DEAL_PROFIT, DEAL_SWAP, DEAL_COMMISSION, DEAL_PRICE };
-enum { DEAL_ENTRY_IN, DEAL_ENTRY_OUT };
-enum { DEAL_REASON_CLIENT, DEAL_REASON_EXPERT, DEAL_REASON_SL, DEAL_REASON_TP, DEAL_REASON_SO };
+enum ENUM_DEAL_D { DEAL_PROFIT, DEAL_SWAP, DEAL_COMMISSION, DEAL_PRICE, DEAL_VOLUME, DEAL_FEE };
+enum { DEAL_ENTRY_IN, DEAL_ENTRY_OUT, DEAL_ENTRY_INOUT, DEAL_ENTRY_OUT_BY };
+enum { DEAL_REASON_CLIENT, DEAL_REASON_EXPERT, DEAL_REASON_SL, DEAL_REASON_TP, DEAL_REASON_SO, DEAL_REASON_MOBILE, DEAL_REASON_WEB };
 const double EMPTY_VALUE = 1.7976931348623157e308;
 
 struct MqlRates { datetime time; double open, high, low, close; long tick_volume; int spread; long real_volume; };
@@ -77,6 +78,7 @@ int HistoryDealsTotal();
 ulong HistoryDealGetTicket(int);
 long HistoryDealGetInteger(ulong, ENUM_DEAL_I);
 double HistoryDealGetDouble(ulong, ENUM_DEAL_D);
+string HistoryDealGetString(ulong, ENUM_DEAL_S);
 bool GlobalVariableCheck(string);
 double GlobalVariableGet(string);
 datetime GlobalVariableSet(string, double);
@@ -132,6 +134,7 @@ template <class A> string CharArrayToString(A &, int = 0, int = -1, int = 0);
 string CharToString(uchar);
 void ResetLastError();
 int GetLastError();
+void Sleep(int);
 template <class A, class B> int WebRequest(string, string, string, int, A &, B &, string &);
 
 // Telegram file fallback (VPS build, 2026-12-08)

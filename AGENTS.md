@@ -32,7 +32,9 @@ A cloud session has no MetaEditor, no MT5 Strategy Tester and no test suite;
   `experiments/experimental-keylevel-stall-fix-vps-ea.mq5` (§88 plus the
   stall fix) with the live magic `20260858`** instead of its own (user
   instruction, notes §89–91). The repo file is still §88, stall included:
-  do not redeploy it unasked.
+  do not redeploy it unasked. The §98 close alerts (2026-12-23: stop losses
+  reported, dollar result on every close) are in that experiment file only,
+  **not yet on the VPS** and not in the main builds.
 - `ichimoku-h4-m1-mt5pc-ea.mq5` — its desktop twin, magic `20260860`.
   Editable, but kept in step with the VPS build (next section).
 

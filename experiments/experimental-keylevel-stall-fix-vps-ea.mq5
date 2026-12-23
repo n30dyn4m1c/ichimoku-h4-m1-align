@@ -1,4 +1,12 @@
 //+------------------------------------------------------------------+
+//| 2026-12-23: §98 CLOSE ALERTS (user instruction). A stop loss hit |
+//| at the broker sent no alert: DetectBrokerTP() only reported take |
+//| profits. Now every close the EA did not make itself (SL, TP,     |
+//| stop-out, by hand; reversals too) is reported, and every close   |
+//| alert carries the trade's net result in dollars. Trading rules   |
+//| unchanged.                                                       |
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| §89 EXPERIMENT: KEY-LEVEL STALL FIX (magic 20260902).            |
 //| Parent: ichimoku-h4-m1-vps-ea.mq5 (§88, NOT touched).            |
 //| XM serves only 36 MN1 bars of GOLDm#; the MN1 Ichimoku needs 52, |
@@ -332,6 +340,15 @@ bool     exitNotified[MAX_SYMS][LEVELS]; // C4: quiet retries for exit/supersede
 bool     symBlockedUnknown[MAX_SYMS];
 ulong    unknownLoggedTickets[64];
 int      unknownLoggedCount = 0;
+
+// §98: open positions whose close has not been alerted yet
+#define MAX_TRACKED 64
+long     trkPid[MAX_TRACKED];
+string   trkName[MAX_TRACKED];           // e.g. "GOLDm# Long M15"
+int      trkGone[MAX_TRACKED];           // passes since it disappeared without a closing deal in history
+int      trkCount = 0;
+long     closedPids[MAX_TRACKED];        // positions the EA closed last, for ClosedResultText()
+int      closedCount = 0;
 
 // §75 key-level state (persisted when InpPersistKLState = true)
 double   klFloor[MAX_SYMS][LEVELS];
@@ -1031,6 +1048,158 @@ void SyncStateFromPositions()
       }
    }
    PruneUnknownLoggedTickets();
+}
+
+//==================================================================
+// 7b. CLOSE ALERTS WITH THE DOLLAR RESULT (§98)
+//==================================================================
+
+string MoneyText(const double v)
+{
+   return (v < 0.0 ? "-$" : "+$") + DoubleToString(MathAbs(v), 2);
+}
+
+// Net result of a closed position: profit + swap + commission + fee of all its deals.
+// False while the history does not yet hold deals that close its full volume.
+// Leaves the position's deals selected in the history.
+bool PositionResult(const long pid, double &net, ulong &lastOut)
+{
+   net = 0.0; lastOut = 0;
+   if(pid == 0 || !HistorySelectByPosition(pid)) return false;
+   double volIn = 0.0, volOut = 0.0;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+   {
+      ulong d = HistoryDealGetTicket(i);
+      if(d == 0) continue;
+      net += HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) +
+             HistoryDealGetDouble(d, DEAL_COMMISSION) + HistoryDealGetDouble(d, DEAL_FEE);
+      long entry = HistoryDealGetInteger(d, DEAL_ENTRY);
+      if(entry == DEAL_ENTRY_IN) volIn += HistoryDealGetDouble(d, DEAL_VOLUME);
+      if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_OUT_BY)
+      {
+         volOut += HistoryDealGetDouble(d, DEAL_VOLUME);
+         lastOut = d;
+      }
+   }
+   return lastOut != 0 && volOut >= volIn - 1e-8;
+}
+
+int TrackedIndex(const long pid)
+{
+   for(int i = 0; i < trkCount; i++)
+      if(trkPid[i] == pid) return i;
+   return -1;
+}
+
+// Call once a position's close has been alerted, so it is not reported again
+void Untrack(const long pid)
+{
+   int i = TrackedIndex(pid);
+   if(i < 0) return;
+   trkCount--;
+   trkPid[i]  = trkPid[trkCount];
+   trkName[i] = trkName[trkCount];
+   trkGone[i] = trkGone[trkCount];
+}
+
+// " | P/L +$12.34" for the positions in closedPids[], which the EA has just closed. The
+// closing deal can reach the history slightly after the close returns, so wait for it, 0.5 s
+// at most in total. If it is later still, the position stays tracked and
+// ReportOtherCloses() sends the amount on a later pass.
+string ClosedResultText()
+{
+   double total = 0.0;
+   bool   known = (closedCount > 0);
+   int    waits = InTester() ? 0 : 10;
+   for(int i = 0; i < closedCount; i++)
+   {
+      double net; ulong d;
+      bool ok = PositionResult(closedPids[i], net, d);
+      while(!ok && waits > 0)
+      {
+         Sleep(50);
+         waits--;
+         ok = PositionResult(closedPids[i], net, d);
+      }
+      if(!ok) { known = false; continue; }
+      total += net;
+      Untrack(closedPids[i]);
+   }
+   return known ? " | P/L " + MoneyText(total) : " | P/L to follow";
+}
+
+string ClosedResultText(const long pid)
+{
+   closedPids[0] = pid;
+   closedCount   = 1;
+   return ClosedResultText();
+}
+
+void TrackOpenPositions()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(!PositionSelectByTicket(ticket)) continue;
+      if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
+      long pid = PositionGetInteger(POSITION_IDENTIFIER);
+      if(TrackedIndex(pid) >= 0 || trkCount >= MAX_TRACKED) continue;
+
+      string comm = PositionGetString(POSITION_COMMENT);
+      int    lvl  = LevelFromComment(comm);
+      int    rev  = RevFromComment(comm);
+      string side = ((int)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? "Long" : "Short";
+      trkPid[trkCount]  = pid;
+      trkName[trkCount] = PositionGetString(POSITION_SYMBOL) + " " + side + " " +
+                          (lvl >= 0 ? tfName[lvl + 1] :
+                           rev >= 0 ? "reversal " + tfName[rev + 1] : "#" + IntegerToString((long)ticket));
+      trkGone[trkCount] = 0;
+      trkCount++;
+   }
+}
+
+bool PositionOpen(const long pid)
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong ticket = PositionGetTicket(i);
+      if(PositionSelectByTicket(ticket) && PositionGetInteger(POSITION_IDENTIFIER) == pid) return true;
+   }
+   return false;
+}
+
+string CloseReasonText(const long reason)
+{
+   if(reason == DEAL_REASON_SL) return "stop loss hit";
+   if(reason == DEAL_REASON_TP) return "take profit hit";
+   if(reason == DEAL_REASON_SO) return "margin stop-out";
+   if(reason == DEAL_REASON_CLIENT || reason == DEAL_REASON_MOBILE || reason == DEAL_REASON_WEB)
+      return "closed by hand";
+   if(reason == DEAL_REASON_EXPERT) return "closed by an EA";
+   return "closed by the broker";
+}
+
+// Alert every tracked position that has closed without an alert so far. Runs at the end of
+// a pass, so a slow Telegram call cannot delay an order.
+void ReportOtherCloses()
+{
+   for(int i = trkCount - 1; i >= 0; i--)
+   {
+      long pid = trkPid[i];
+      if(PositionOpen(pid)) continue;
+      double net; ulong d;
+      string msg = PCTime() + " | Close " + trkName[i];
+      if(PositionResult(pid, net, d))
+      {
+         string sym = HistoryDealGetString(d, DEAL_SYMBOL);
+         msg += " (" + CloseReasonText(HistoryDealGetInteger(d, DEAL_REASON)) + " @ " +
+                DoubleToString(HistoryDealGetDouble(d, DEAL_PRICE), SymDigits(sym)) + ") | P/L " + MoneyText(net);
+      }
+      else if(++trkGone[i] < 5) continue;   // look again on the next passes
+      else msg += " (closing deal not found in history)";
+      Untrack(pid);
+      NotifyAll(msg);
+   }
 }
 
 //==================================================================
@@ -1867,6 +2036,7 @@ bool CloseLevelPositions(int s, int lvl)
 {
    string sym = syms[s];
    trade.SetTypeFillingBySymbol(sym);
+   closedCount = 0;
 
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
@@ -1876,6 +2046,7 @@ bool CloseLevelPositions(int s, int lvl)
          (int)PositionGetInteger(POSITION_MAGIC) == MAGIC &&
          LevelFromComment(PositionGetString(POSITION_COMMENT)) == lvl)
       {
+         if(closedCount < MAX_TRACKED) closedPids[closedCount++] = PositionGetInteger(POSITION_IDENTIFIER);
          if(!trade.PositionClose(ticket) || !OrderFilledOK(trade.ResultRetcode()))
             Print(PCTime() + " | " + sym + " " + tfName[lvl + 1] + " close failed, retcode " +
                   IntegerToString(trade.ResultRetcode()));
@@ -1906,7 +2077,7 @@ bool ExitLevel(int s, int l, string reason)
       exitNotified[s][l] = false;
       ResetKLMemory(s, l, true);
       string msg = PCTime() + " | Close " + syms[s] + " " + side + " " +
-                   tfName[l + 1] + " (" + reason + ")";
+                   tfName[l + 1] + " (" + reason + ")" + ClosedResultText();
       NotifyAll(msg);
       return true;
    }
@@ -2248,6 +2419,7 @@ void KLReleaseLock(int s)
    }
 }
 
+// Key-level state after a broker take-profit; other broker closes are alerted by ReportOtherCloses()
 void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
 {
    if(pid == 0 || !HistorySelectByPosition(pid)) return;
@@ -2257,11 +2429,16 @@ void DetectBrokerTP(int s, int l, int dir, long pid, double line, int li)
       if(HistoryDealGetInteger(d, DEAL_ENTRY) != DEAL_ENTRY_OUT) continue;
       if(HistoryDealGetInteger(d, DEAL_REASON) == DEAL_REASON_TP)
       {
-         double px = HistoryDealGetDouble(d, DEAL_PRICE);
-         string msg = PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] + " (key-level TP " +
-                      (li >= 0 ? klName[li] : "?") + " @ " + DoubleToString(px, SymDigits(syms[s])) + ")";
-         NotifyAll(msg);
-         KLAfterExit(s, l, dir, px, line > 0.0 ? line : px, li, (datetime)HistoryDealGetInteger(d, DEAL_TIME));
+         double   px = HistoryDealGetDouble(d, DEAL_PRICE);
+         datetime t  = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
+         if(TrackedIndex(pid) >= 0)   // §98: not alerted yet
+         {
+            string msg = PCTime() + " | Close " + syms[s] + " " + (dir == 1 ? "Long " : "Short ") + tfName[l + 1] +
+                         " (key-level TP " + (li >= 0 ? klName[li] : "?") + " @ " +
+                         DoubleToString(px, SymDigits(syms[s])) + ")" + ClosedResultText(pid);
+            NotifyAll(msg);
+         }
+         KLAfterExit(s, l, dir, px, line > 0.0 ? line : px, li, t);
       }
       return;
    }
@@ -2573,7 +2750,8 @@ void ManageReversals(int s)
          int posDir = ((int)PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
          if(posDir != targetDir) continue;
 
-         double px = (posDir == 1) ? bid : ask;
+         long   pid = PositionGetInteger(POSITION_IDENTIFIER);
+         double px  = (posDir == 1) ? bid : ask;
          if((px - kj[0]) * posDir >= 0.0)
          {
             trade.SetTypeFillingBySymbol(sym);
@@ -2581,7 +2759,7 @@ void ManageReversals(int s)
             {
                revState[s][rl] = 0;
                string msg = PCTime() + " | Close " + sym + " reversal " + tfName[rl + 1] +
-                            " (at the " + tfName[lo + 1] + " kijun)";
+                            " (at the " + tfName[lo + 1] + " kijun)" + ClosedResultText(pid);
                NotifyAll(msg);
             }
             else
@@ -2617,11 +2795,13 @@ void CloseAllReversals(int s, string reason)
       if((int)PositionGetInteger(POSITION_MAGIC) != MAGIC) continue;
       int l = RevFromComment(PositionGetString(POSITION_COMMENT));
       if(l < 0) continue;
+      long pid = PositionGetInteger(POSITION_IDENTIFIER);
 
       if(trade.PositionClose(ticket) && OrderFilledOK(trade.ResultRetcode()))
       {
          revState[s][l] = 0;
-         NotifyAll(PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (" + reason + ")");
+         NotifyAll(PCTime() + " | Close " + sym + " reversal " + tfName[l + 1] + " (" + reason + ")" +
+                   ClosedResultText(pid));
       }
       else
          Print(PCTime() + " | " + sym + " reversal " + tfName[l + 1] + " close (" + reason +
@@ -2863,9 +3043,11 @@ int OnInit()
    trade.SetExpertMagicNumber(MAGIC);
    LoadTelegramConfig();
    SyncStateFromPositions();
+   trkCount = 0;
+   TrackOpenPositions();
    RefreshAccountGuards();
    WriteHeartbeat(true);
-   Telegram(PCTime() + " | Ichimoku VPS EA (§89 key-level stall fix) started on " + Symbols +
+   Telegram(PCTime() + " | Ichimoku VPS EA (§89 stall fix, §98 close alerts) started on " + Symbols +
             " (magic " + IntegerToString(MAGIC) + ")");
    return(INIT_SUCCEEDED);
 }
@@ -3096,7 +3278,8 @@ void ProcessTick()
                   exitNotified[s][l] = false;
                   ResetKLMemory(s, l, true);
                   NotifyAll(PCTime() + " | Close " + syms[s] + " " + tfName[l + 1] +
-                            " (superseded by " + tfName[topTier + 1] + ")");
+                            " (superseded by " + tfName[topTier + 1] + ")" +
+                            ClosedResultText());
                }
                else
                {
@@ -3127,6 +3310,12 @@ void ProcessTick()
             Print(fail); Telegram(fail);
          }
       }
+   }
+
+   if(synced)
+   {
+      TrackOpenPositions();
+      ReportOtherCloses();
    }
 }
 //Fear God and Live
