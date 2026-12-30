@@ -231,3 +231,7 @@ notes section; then `mq5check.py` and `diff` both files.
   that once-a-minute, per-symbol gating.
 - HistData timestamps are New York local time with US daylight saving, not a
   fixed UTC−5; `vpssim.py` converts them.
+
+## Decisions
+
+- [docs/DECISIONS.md](docs/DECISIONS.md): what Neo has decided. Read it before starting, and add an entry when Neo makes a decision.
